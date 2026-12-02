@@ -15,7 +15,6 @@ import LogoutConfirmModal from "./LogoutConfirmModal";
 import SidebarItem from "./SidebarItem";
 import LogoBlack from "../assets/ss-logo-black.svg";
 import LogoWhite from "../assets/ss-logo.svg";
-import ThemeToggle from "./ThemeToggle";
 
 const GET_SIDEBAR_CHATS = gql`
   query GetSidebarChats {
