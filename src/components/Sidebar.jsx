@@ -6,6 +6,7 @@ import {
   SettingsOutlined,
   DirectionsRunOutlined,
   LogoutOutlined,
+  HelpOutlineOutlined,
 } from "@mui/icons-material";
 import { useNavigate, useLocation } from "react-router-dom";
 import { gql, useQuery } from "@apollo/client";
@@ -160,6 +161,11 @@ const Sidebar = ({
         icon={<ChatBubbleOutline />}
         notification={unreadChatCount}
         onClick={() => navigate("/member/messages")}
+      />
+      <SidebarItem
+        text="FAQ"
+        icon={<HelpOutlineOutlined />}
+        onClick={() => navigate("/member/faq")}
       />
     </>
   );
