@@ -20,6 +20,7 @@ import MemberSettings from "../pages/membersettings";
 import PreviewContractPage from "../pages/ContractForm/PreviewContractPage";
 import MemberServicesPage from "../pages/MemberServices/MemberServicesPage";
 import OnboardingGuard from "../components/OnboardingGuard";
+import FAQ from "../pages/faq";
 
 const MemberRoutes = () => {
   return (
@@ -137,6 +138,14 @@ const MemberRoutes = () => {
             element={
               <Layout>
                 <PreviewContractPage />
+              </Layout>
+            }
+          />
+          <Route
+            path="faq"
+            element={
+              <Layout>
+                <FAQ />
               </Layout>
             }
           />
