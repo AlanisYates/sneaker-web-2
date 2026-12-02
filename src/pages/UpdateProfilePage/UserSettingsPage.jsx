@@ -519,7 +519,7 @@ const UserSettingsPage = () => {
 
                     <Button
                       component={RouterLink}
-                      to="/faq"
+                      to="/user/faq"
                       sx={{ textTransform: "none" }}
                     >
                       Frequently asked questions

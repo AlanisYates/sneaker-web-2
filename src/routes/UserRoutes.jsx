@@ -8,6 +8,7 @@ import { UserProvider } from "../context/UserContext";
 import UserDashboard from "../pages/Dashboard/UserDashboard";
 import Layout from "../components/Layout";
 import { ChatDashboardUser } from "../pages/Chats/ChatDashboardUser";
+import FAQ from "../pages/faq";
 
 const UserRoutes = () => {
   return (
@@ -20,6 +21,15 @@ const UserRoutes = () => {
           element={
             <Layout>
               <UserDashboard />
+            </Layout>
+          }
+        />
+
+        <Route
+          path="faq"
+          element={
+            <Layout>
+              <FAQ />
             </Layout>
           }
         />
