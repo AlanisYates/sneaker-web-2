@@ -306,7 +306,7 @@ const ReviewProtectPage = () => {
             <Button
               size="small"
               component={RouterLink}
-              to="/user/update-profile"
+              to="/user/settings"
             >
               Update profile
             </Button>
