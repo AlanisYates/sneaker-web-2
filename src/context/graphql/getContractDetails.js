@@ -70,6 +70,8 @@ export const CONTRACT_FULL_FIELDS = gql`
         backView { url note }
         inside { url note }
         tongue { url note }
+        sizeTag { url note }
+        boxLabel { url note }
         box { url note }
         other { url note }
       }
@@ -118,6 +120,33 @@ export const CONTRACT_FULL_FIELDS = gql`
     shippingCarrier
     paymentStatus
     payoutAmount
+    changeOrders {
+      id
+      type
+      title
+      description
+      evidencePhotos
+      amount
+      platformFee
+      payoutAmount
+      taxFee
+      capturedCents
+      refundedCents
+      status
+      checkoutUrl
+      stripeCheckoutSessionId
+      stripePaymentIntentId
+      stripeRefundIds
+      messageId
+      proposedBy
+      proposedAt
+      expiresAt
+      respondedAt
+      declineReason
+    }
+    supplementalServiceTotal
+    baseCapturedCents
+    baseRefundedCents
     createdAt
     updatedAt
   }
