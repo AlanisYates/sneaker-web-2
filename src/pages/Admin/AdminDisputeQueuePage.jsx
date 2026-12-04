@@ -123,6 +123,7 @@ const AdminDisputeQueuePage = () => {
             <TableHead>
               <TableRow sx={{ bgcolor: "action.hover" }}>
                 <TableCell sx={{ fontWeight: 700 }}>Order Ref</TableCell>
+                <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
                 <TableCell sx={{ fontWeight: 700 }}>Customer</TableCell>
                 <TableCell sx={{ fontWeight: 700 }}>Restorer</TableCell>
                 <TableCell align="right" sx={{ fontWeight: 700 }}>Service Price</TableCell>
@@ -153,6 +154,50 @@ const AdminDisputeQueuePage = () => {
                       <Typography variant="body2" fontWeight={800} sx={{ letterSpacing: "0.05em" }}>
                         {item.orderRef}
                       </Typography>
+                    </TableCell>
+                    <TableCell>
+                      {item.status === "AWAITING_RETURN_FOR_REFUND" ? (
+                        item.returnDeliveredAt ? (
+                          <Chip
+                            size="small"
+                            label="Return Delivered — Ready"
+                            sx={{
+                              fontWeight: 700,
+                              fontSize: "0.72rem",
+                              bgcolor: "rgba(16, 185, 129, 0.15)",
+                              color: "#10B981",
+                            }}
+                          />
+                        ) : (
+                          <Chip
+                            size="small"
+                            label="Awaiting Return"
+                            sx={{
+                              fontWeight: 700,
+                              fontSize: "0.72rem",
+                              bgcolor: "rgba(245, 158, 11, 0.15)",
+                              color: "#D97706",
+                            }}
+                          />
+                        )
+                      ) : item.status === "UNDER_MANUAL_REVIEW" ? (
+                        <Chip
+                          size="small"
+                          label="Under Review"
+                          sx={{
+                            fontWeight: 700,
+                            fontSize: "0.72rem",
+                            bgcolor: "rgba(239, 68, 68, 0.15)",
+                            color: "#EF4444",
+                          }}
+                        />
+                      ) : (
+                        <Chip
+                          size="small"
+                          label={String(item.status || "—").replace(/_/g, " ")}
+                          sx={{ fontWeight: 700, fontSize: "0.72rem" }}
+                        />
+                      )}
                     </TableCell>
                     <TableCell>
                       <Box>{item.clientName}</Box>

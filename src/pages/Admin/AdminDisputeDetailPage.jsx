@@ -26,6 +26,9 @@ import {
   GET_MEMBER_LEDGER_ENTRIES,
   MEMBER_OUTSTANDING_DEBT,
   WRITE_OFF_MEMBER_DEBT,
+  GET_MEMBER_DEBT_STATUS,
+  SET_MEMBER_DEBT_CAP_OVERRIDE,
+  COMPLETE_RETURN_FOR_REFUND,
 } from "./graphql";
 import ContractPnLCard from "./ContractPnLCard";
 import DisputeResolutionModal from "./DisputeResolutionModal";
@@ -71,7 +74,7 @@ const findLatestDisputeOpened = (timeline) => {
   let latest = null;
   let latestTime = -Infinity;
   (timeline || []).forEach((entry) => {
-    if (entry?.event !== "DISPUTE_OPENED") return;
+    if (entry?.event !== "DISPUTE_OPENED" && entry?.event !== "CHARGEBACK_OPENED") return;
     const t = toMillis(entry.date) ?? -Infinity;
     if (latest === null || t >= latestTime) {
       latest = entry;
@@ -97,6 +100,12 @@ const AdminDisputeDetailPage = () => {
   const [writeOffEntry, setWriteOffEntry] = useState(null);
   const [writeOffReason, setWriteOffReason] = useState("");
 
+  const [completeReturnOpen, setCompleteReturnOpen] = useState(false);
+
+  const [capDialogOpen, setCapDialogOpen] = useState(false);
+  const [capDollarsInput, setCapDollarsInput] = useState("");
+  const [capValidationError, setCapValidationError] = useState(null);
+
   const { data, loading, error, refetch } = useQuery(GET_ADMIN_DISPUTE_DETAIL, {
     variables: { orderRef },
     fetchPolicy: "network-only",
@@ -121,8 +130,32 @@ const AdminDisputeDetailPage = () => {
     fetchPolicy: "network-only",
   });
 
+  const { data: debtStatusData, refetch: refetchDebtStatus } = useQuery(GET_MEMBER_DEBT_STATUS, {
+    variables: { memberId },
+    skip: !memberId,
+    fetchPolicy: "network-only",
+  });
+
   const [writeOffMemberDebt, { loading: writeOffLoading, error: writeOffError, reset: resetWriteOff }] =
     useMutation(WRITE_OFF_MEMBER_DEBT);
+
+  const [
+    completeReturnForRefund,
+    { loading: completeReturnLoading, error: completeReturnError, reset: resetCompleteReturn },
+  ] = useMutation(COMPLETE_RETURN_FOR_REFUND);
+
+  const [
+    setMemberDebtCapOverride,
+    { loading: capOverrideLoading, error: capOverrideError, reset: resetCapOverride },
+  ] = useMutation(SET_MEMBER_DEBT_CAP_OVERRIDE);
+
+  const refetchAllMemberDebt = async () => {
+    const tasks = [refetch()];
+    if (memberId) {
+      tasks.push(refetchLedger(), refetchDebt(), refetchDebtStatus());
+    }
+    await Promise.all(tasks);
+  };
 
   const closeWriteOff = () => {
     if (writeOffLoading) return;
@@ -142,9 +175,82 @@ const AdminDisputeDetailPage = () => {
       });
       setWriteOffEntry(null);
       setWriteOffReason("");
-      await Promise.all([refetchLedger(), refetchDebt(), refetch()]);
+      await refetchAllMemberDebt();
     } catch {
       // Error surfaced via writeOffError in the dialog.
+    }
+  };
+
+  const closeCompleteReturn = () => {
+    if (completeReturnLoading) return;
+    setCompleteReturnOpen(false);
+    resetCompleteReturn();
+  };
+
+  const handleCompleteReturn = async () => {
+    const contractId = data?.adminDisputeDetail?.contract?.id;
+    if (!contractId) return;
+    try {
+      await completeReturnForRefund({ variables: { contractId } });
+      setCompleteReturnOpen(false);
+      await refetchAllMemberDebt();
+    } catch {
+      // Error surfaced via completeReturnError in the dialog.
+    }
+  };
+
+  const openCapDialog = () => {
+    resetCapOverride();
+    setCapValidationError(null);
+    const currentStatus = debtStatusData?.memberDebtStatus;
+    const currentCents = currentStatus?.capOverrideCents ?? currentStatus?.capCents ?? 5000;
+    setCapDollarsInput((currentCents / 100).toFixed(2));
+    setCapDialogOpen(true);
+  };
+
+  const closeCapDialog = () => {
+    if (capOverrideLoading) return;
+    setCapDialogOpen(false);
+    setCapValidationError(null);
+    resetCapOverride();
+  };
+
+  const handleSaveCapOverride = async () => {
+    if (!memberId) return;
+    const num = Number(capDollarsInput);
+    if (capDollarsInput.trim() === "" || !Number.isFinite(num) || num < 0) {
+      setCapValidationError("Enter a valid non-negative dollar amount.");
+      return;
+    }
+    setCapValidationError(null);
+    try {
+      await setMemberDebtCapOverride({
+        variables: {
+          memberId,
+          capCents: Math.round(num * 100),
+        },
+      });
+      setCapDialogOpen(false);
+      await refetchAllMemberDebt();
+    } catch {
+      // Error surfaced via capOverrideError in the dialog.
+    }
+  };
+
+  const handleResetCapOverride = async () => {
+    if (!memberId) return;
+    setCapValidationError(null);
+    try {
+      await setMemberDebtCapOverride({
+        variables: {
+          memberId,
+          capCents: null,
+        },
+      });
+      setCapDialogOpen(false);
+      await refetchAllMemberDebt();
+    } catch {
+      // Error surfaced via capOverrideError in the dialog.
     }
   };
 
@@ -172,10 +278,15 @@ const AdminDisputeDetailPage = () => {
   const { contract, chatMessages, pnl } = data.adminDisputeDetail;
   const isTerminal = contract.status === "COMPLETED" || contract.status === "CANCELED";
   const isUnderReview = contract.status === "UNDER_MANUAL_REVIEW";
+  const isAwaitingReturn = contract.status === "AWAITING_RETURN_FOR_REFUND";
+  const pendingResolution = contract.pendingResolution || null;
 
   const disputeOpenedEvent = findLatestDisputeOpened(contract.timeline);
   const ledgerEntries = ledgerData?.memberLedgerEntries || [];
   const totalOutstandingDebt = debtData?.memberOutstandingDebt;
+  const debtStatus = debtStatusData?.memberDebtStatus || null;
+  const effectiveCapCents = debtStatus?.capOverrideCents ?? debtStatus?.capCents ?? 5000;
+  const hasCustomCap = debtStatus?.capOverrideCents != null;
   const disputeOpenedAt = disputeOpenedEvent?.date;
   let flaggedAge = "";
   if (disputeOpenedAt) {
@@ -269,8 +380,22 @@ const AdminDisputeDetailPage = () => {
                 height: "100%",
                 boxSizing: "border-box",
                 minWidth: 0,
-                bgcolor: isUnderReview ? "rgba(239, 68, 68, 0.08)" : "action.hover",
-                border: `1px solid ${isUnderReview ? "#EF4444" : "transparent"}`,
+                bgcolor: isUnderReview
+                  ? "rgba(239, 68, 68, 0.08)"
+                  : isAwaitingReturn
+                  ? pendingResolution?.returnDeliveredAt
+                    ? "rgba(16, 185, 129, 0.08)"
+                    : "rgba(245, 158, 11, 0.08)"
+                  : "action.hover",
+                border: `1px solid ${
+                  isUnderReview
+                    ? "#EF4444"
+                    : isAwaitingReturn
+                    ? pendingResolution?.returnDeliveredAt
+                      ? "#10B981"
+                      : "#D97706"
+                    : "transparent"
+                }`,
               }}
             >
               <Typography variant="caption" color="text.secondary" fontWeight={700}>
@@ -285,7 +410,13 @@ const AdminDisputeDetailPage = () => {
                   lineHeight: 1.25,
                   overflowWrap: "anywhere",
                   wordBreak: "break-word",
-                  color: isUnderReview ? "#EF4444" : "#10B981",
+                  color: isUnderReview
+                    ? "#EF4444"
+                    : isAwaitingReturn
+                    ? pendingResolution?.returnDeliveredAt
+                      ? "#10B981"
+                      : "#D97706"
+                    : "#10B981",
                 }}
               >
                 {contract.status}
@@ -474,55 +605,212 @@ const AdminDisputeDetailPage = () => {
           {/* Option B: Itemized Unit Economics & P&L Card */}
           <ContractPnLCard pnl={pnl} />
 
-          {/* Make Decision Card */}
-          <Paper variant="outlined" sx={{ p: 3, mb: 3, borderRadius: 2 }}>
-            <Typography variant="h6" fontWeight={700} sx={{ mb: 1 }}>
-              Make Decision
-            </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
-              Review the evidence, then issue a binding resolution. Refunds move immediately through Stripe, payouts release, and the timeline updates.
-            </Typography>
+          {/* Awaiting Return for Refund Card OR Make Decision Card */}
+          {isAwaitingReturn ? (
+            <Paper
+              variant="outlined"
+              sx={{
+                p: 3,
+                mb: 3,
+                borderRadius: 2,
+                borderColor: pendingResolution?.returnDeliveredAt ? "#10B981" : "#D97706",
+                bgcolor: pendingResolution?.returnDeliveredAt
+                  ? "rgba(16, 185, 129, 0.04)"
+                  : "rgba(245, 158, 11, 0.04)",
+              }}
+            >
+              <Box
+                sx={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 1,
+                  mb: 2,
+                }}
+              >
+                <Typography variant="h6" fontWeight={800}>
+                  Awaiting Return for Refund
+                </Typography>
+                <Chip
+                  size="small"
+                  label={
+                    pendingResolution?.returnDeliveredAt
+                      ? "Return Delivered — Ready"
+                      : "Awaiting Return Shipment"
+                  }
+                  sx={{
+                    fontWeight: 700,
+                    bgcolor: pendingResolution?.returnDeliveredAt
+                      ? "rgba(16, 185, 129, 0.15)"
+                      : "rgba(245, 158, 11, 0.15)",
+                    color: pendingResolution?.returnDeliveredAt ? "#10B981" : "#D97706",
+                  }}
+                />
+              </Box>
 
-            {isTerminal ? (
-              <Alert severity="success" sx={{ fontWeight: 600 }}>
-                This contract has already been resolved ({contract.status}). No further actions required.
-              </Alert>
-            ) : !isUnderReview ? (
-              <Alert severity="info" sx={{ fontWeight: 600 }}>
-                This dispute was dismissed or resumed to {contract.status}. No decision is currently
-                pending.
-              </Alert>
-            ) : (
+              {pendingResolution?.returnDeliveredAt ? (
+                <Alert severity="success" sx={{ mb: 2, fontWeight: 600 }}>
+                  Return shipment delivered! Ready to execute refund &amp; payout.
+                  <Typography variant="caption" sx={{ display: "block", mt: 0.25 }}>
+                    Delivered: {formatDateTime(pendingResolution.returnDeliveredAt)}
+                  </Typography>
+                </Alert>
+              ) : (
+                <Alert severity="info" sx={{ mb: 2 }}>
+                  Return shipment is still in transit. Funds remain frozen in escrow until outbound
+                  return tracking confirms delivery.
+                </Alert>
+              )}
+
+              <Box
+                sx={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 1,
+                  p: 1.5,
+                  mb: 2,
+                  borderRadius: 1.5,
+                  bgcolor: "background.paper",
+                  border: "1px solid",
+                  borderColor: "divider",
+                }}
+              >
+                <Box sx={{ display: "flex", justifyContent: "space-between" }}>
+                  <Typography variant="body2" color="text.secondary">
+                    Approved Customer Refund:
+                  </Typography>
+                  <Typography variant="body2" fontWeight={800} color="primary.main">
+                    {money((pendingResolution?.refundCents || 0) / 100)}
+                  </Typography>
+                </Box>
+                <Box sx={{ display: "flex", justifyContent: "space-between" }}>
+                  <Typography variant="body2" color="text.secondary">
+                    Approved Restorer Payout:
+                  </Typography>
+                  <Typography variant="body2" fontWeight={800}>
+                    {money((pendingResolution?.payoutCents || 0) / 100)}
+                  </Typography>
+                </Box>
+                <Box sx={{ display: "flex", justifyContent: "space-between" }}>
+                  <Typography variant="body2" color="text.secondary">
+                    Pending Account Bans:
+                  </Typography>
+                  <Typography variant="body2" fontWeight={600}>
+                    {pendingResolution?.banUser && pendingResolution?.banMember
+                      ? "Ban customer & restorer"
+                      : pendingResolution?.banUser
+                      ? "Ban customer"
+                      : pendingResolution?.banMember
+                      ? "Ban restorer"
+                      : "None"}
+                  </Typography>
+                </Box>
+                <Box sx={{ display: "flex", justifyContent: "space-between" }}>
+                  <Typography variant="body2" color="text.secondary">
+                    Approved At:
+                  </Typography>
+                  <Typography variant="body2">
+                    {formatDateTime(pendingResolution?.approvedAt)}
+                  </Typography>
+                </Box>
+                <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1 }}>
+                  <Typography variant="body2" color="text.secondary">
+                    Return Tracking:
+                  </Typography>
+                  <Typography variant="body2" fontWeight={600} sx={{ textAlign: "right" }}>
+                    {contract.outboundTracking?.trackingNumber
+                      ? `${contract.outboundTracking?.carrier ? `${contract.outboundTracking.carrier} · ` : ""}${contract.outboundTracking.trackingNumber}`
+                      : "Not recorded yet"}
+                  </Typography>
+                </Box>
+                {pendingResolution?.reason && (
+                  <Box sx={{ pt: 1, borderTop: "1px solid", borderColor: "divider" }}>
+                    <Typography variant="caption" color="text.secondary" fontWeight={700}>
+                      Approval Reason:
+                    </Typography>
+                    <Typography variant="body2" sx={{ fontStyle: "italic" }}>
+                      {pendingResolution.reason}
+                    </Typography>
+                  </Box>
+                )}
+              </Box>
+
               <Button
                 variant="contained"
                 fullWidth
-                startIcon={<FiSliders />}
-                onClick={() => setDecisionOpen(true)}
-                sx={{
-                  py: 1.4,
-                  fontWeight: 800,
-                  bgcolor: "#FFD100",
-                  color: "#000",
-                  "&:hover": { bgcolor: "#e6bd00" },
+                color={pendingResolution?.returnDeliveredAt ? "success" : "warning"}
+                onClick={() => {
+                  resetCompleteReturn();
+                  setCompleteReturnOpen(true);
                 }}
+                sx={{ py: 1.4, fontWeight: 800, textTransform: "none" }}
               >
-                Make Decision
+                Complete Refund &amp; Payout
               </Button>
-            )}
-          </Paper>
+            </Paper>
+          ) : (
+            <Paper variant="outlined" sx={{ p: 3, mb: 3, borderRadius: 2 }}>
+              <Typography variant="h6" fontWeight={700} sx={{ mb: 1 }}>
+                Make Decision
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
+                Review the evidence, then issue a binding resolution. Refunds move immediately through Stripe, payouts release, and the timeline updates.
+              </Typography>
+
+              {isTerminal ? (
+                <Alert severity="success" sx={{ fontWeight: 600 }}>
+                  This contract has already been resolved ({contract.status}). No further actions required.
+                </Alert>
+              ) : !isUnderReview ? (
+                <Alert severity="info" sx={{ fontWeight: 600 }}>
+                  This dispute was dismissed or resumed to {contract.status}. No decision is currently
+                  pending.
+                </Alert>
+              ) : (
+                <Button
+                  variant="contained"
+                  fullWidth
+                  startIcon={<FiSliders />}
+                  onClick={() => setDecisionOpen(true)}
+                  sx={{
+                    py: 1.4,
+                    fontWeight: 800,
+                    bgcolor: "#FFD100",
+                    color: "#000",
+                    "&:hover": { bgcolor: "#e6bd00" },
+                  }}
+                >
+                  Make Decision
+                </Button>
+              )}
+            </Paper>
+          )}
 
           {/* Restorer Debt Ledger Card */}
           <Paper variant="outlined" sx={{ p: 3, mb: 3, borderRadius: 2 }}>
-            <Typography variant="h6" fontWeight={700} sx={{ mb: 0.5 }}>
-              Restorer Debt Ledger
-            </Typography>
+            <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 0.5 }}>
+              <Typography variant="h6" fontWeight={700}>
+                Restorer Debt Ledger
+              </Typography>
+              {memberId && (
+                <Button
+                  size="small"
+                  variant="text"
+                  onClick={openCapDialog}
+                  sx={{ textTransform: "none", fontWeight: 700 }}
+                >
+                  Override Cap
+                </Button>
+              )}
+            </Box>
             {!memberId ? (
               <Typography variant="body2" color="text.secondary">
                 No restorer is attached to this contract.
               </Typography>
             ) : (
               <>
-                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", mb: 2 }}>
+                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", mb: 0.75 }}>
                   <Typography variant="body2" color="text.secondary">
                     Total outstanding debt
                   </Typography>
@@ -534,6 +822,44 @@ const AdminDisputeDetailPage = () => {
                     {money(totalOutstandingDebt)}
                   </Typography>
                 </Box>
+
+                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 2 }}>
+                  <Typography variant="caption" color="text.secondary">
+                    Effective debt cap
+                  </Typography>
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+                    <Typography variant="body2" fontWeight={700}>
+                      {effectiveCapCents === 0 ? "Disabled (no cap)" : money(effectiveCapCents / 100)}
+                    </Typography>
+                    <Chip
+                      size="small"
+                      label={hasCustomCap ? "Custom Override" : "Default"}
+                      variant="outlined"
+                      color={hasCustomCap ? "info" : "default"}
+                      sx={{ height: 20, fontSize: "0.68rem", fontWeight: 700 }}
+                    />
+                  </Box>
+                </Box>
+
+                {debtStatus?.isOverCap && (
+                  <Alert
+                    severity="warning"
+                    sx={{ mb: 2 }}
+                    action={
+                      <Button
+                        color="inherit"
+                        size="small"
+                        onClick={openCapDialog}
+                        sx={{ fontWeight: 800, textTransform: "none", whiteSpace: "nowrap" }}
+                      >
+                        Override Cap
+                      </Button>
+                    }
+                  >
+                    Restorer has reached their debt cap — new contracts are paused until debt is
+                    settled/forgiven or cap is overridden.
+                  </Alert>
+                )}
 
                 {ledgerLoading && !ledgerData ? (
                   <Box sx={{ display: "flex", justifyContent: "center", py: 2 }}>
@@ -687,14 +1013,115 @@ const AdminDisputeDetailPage = () => {
           contract={contract}
           pnl={pnl}
           onSuccess={() => {
-            refetch();
-            if (memberId) {
-              refetchLedger();
-              refetchDebt();
-            }
+            refetchAllMemberDebt();
           }}
         />
       )}
+
+      {/* Complete Return for Refund Confirmation Dialog */}
+      <Dialog
+        open={completeReturnOpen}
+        onClose={closeCompleteReturn}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle sx={{ fontWeight: 800 }}>Complete Refund &amp; Payout</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Execute the approved settlement for Order <strong>{contract.orderRef || contract.id}</strong>:
+            refund <strong>{money((pendingResolution?.refundCents || 0) / 100)}</strong> to customer
+            and release <strong>{money((pendingResolution?.payoutCents || 0) / 100)}</strong> to
+            restorer.
+          </Typography>
+          {!pendingResolution?.returnDeliveredAt && (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              Carrier tracking has not recorded return delivery yet. Only proceed if you have
+              independently verified the customer received the returned shoes.
+            </Alert>
+          )}
+          {completeReturnError && (
+            <Alert severity="error" sx={{ mt: 1 }}>
+              {completeReturnError.message}
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={closeCompleteReturn} disabled={completeReturnLoading}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            color={pendingResolution?.returnDeliveredAt ? "success" : "warning"}
+            onClick={handleCompleteReturn}
+            disabled={completeReturnLoading}
+            startIcon={
+              completeReturnLoading ? <CircularProgress size={16} color="inherit" /> : null
+            }
+            sx={{ fontWeight: 700, textTransform: "none" }}
+          >
+            {completeReturnLoading ? "Executing…" : "Confirm & Execute"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Override Debt Cap Dialog */}
+      <Dialog open={capDialogOpen} onClose={closeCapDialog} fullWidth maxWidth="xs">
+        <DialogTitle sx={{ fontWeight: 800 }}>Override Restorer Debt Cap</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Set a custom debt cap for this restorer, or reset to the platform default.
+            Current outstanding debt: <strong>{money(totalOutstandingDebt)}</strong>.
+          </Typography>
+          <TextField
+            label="Custom Debt Cap ($)"
+            type="number"
+            fullWidth
+            size="small"
+            value={capDollarsInput}
+            onChange={(e) => {
+              setCapDollarsInput(e.target.value);
+              setCapValidationError(null);
+            }}
+            disabled={capOverrideLoading}
+            inputProps={{ min: 0, step: "0.01" }}
+            helperText="Enter 0 to disable debt-cap enforcement for this restorer, or enter a custom dollar cap."
+          />
+          {capValidationError && (
+            <Alert severity="warning" sx={{ mt: 2 }}>
+              {capValidationError}
+            </Alert>
+          )}
+          {capOverrideError && (
+            <Alert severity="error" sx={{ mt: 2 }}>
+              {capOverrideError.message}
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2, justifyContent: "space-between" }}>
+          <Button
+            color="inherit"
+            onClick={handleResetCapOverride}
+            disabled={capOverrideLoading}
+            sx={{ textTransform: "none", fontWeight: 700 }}
+          >
+            Reset to default
+          </Button>
+          <Box sx={{ display: "flex", gap: 1 }}>
+            <Button onClick={closeCapDialog} disabled={capOverrideLoading}>
+              Cancel
+            </Button>
+            <Button
+              variant="contained"
+              onClick={handleSaveCapOverride}
+              disabled={capOverrideLoading}
+              startIcon={capOverrideLoading ? <CircularProgress size={16} color="inherit" /> : null}
+              sx={{ fontWeight: 700, textTransform: "none" }}
+            >
+              {capOverrideLoading ? "Saving…" : "Save Cap"}
+            </Button>
+          </Box>
+        </DialogActions>
+      </Dialog>
 
       {/* Write-off Dialog */}
       <Dialog open={Boolean(writeOffEntry)} onClose={closeWriteOff} fullWidth maxWidth="xs">

@@ -21,6 +21,8 @@ import UserRoutes from "./routes/UserRoutes";
 import AdminRoutes from "./routes/AdminRoutes";
 import MySociety from "./pages/Dashboard/Discover";
 import RoleAuthShell from "./components/RoleAuthShell";
+import SuspendedAccountPage from "./pages/Suspended/SuspendedAccountPage";
+import UserDisputeViewPage from "./pages/Suspended/UserDisputeViewPage";
 
 const darkTheme = getDarkTheme();
 
@@ -102,6 +104,24 @@ function App() {
                 element={
                   <ProtectedRoute requireRole="admin">
                     <AdminRoutes />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Protected Routes - Suspended Account & Read-Only Dispute View */}
+              <Route
+                path="/suspended"
+                element={
+                  <ProtectedRoute allowBanned>
+                    <SuspendedAccountPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/dispute-view/:orderRef"
+                element={
+                  <ProtectedRoute allowBanned>
+                    <UserDisputeViewPage />
                   </ProtectedRoute>
                 }
               />

@@ -63,7 +63,9 @@ const AdminContractDetailPage = () => {
 
   const contract = data.contractByOrderRef;
   const pnl = contract.pnl;
-  const isDisputed = contract.status === "UNDER_MANUAL_REVIEW";
+  const isDisputed =
+    contract.status === "UNDER_MANUAL_REVIEW" ||
+    contract.status === "AWAITING_RETURN_FOR_REFUND";
 
   return (
     <Box sx={{ p: "20px", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>

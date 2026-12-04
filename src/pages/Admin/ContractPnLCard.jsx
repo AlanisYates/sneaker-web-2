@@ -22,6 +22,9 @@ const ContractPnLCard = ({ pnl }) => {
   if (!pnl) return null;
 
   const isProfitable = pnl.netPlatformProfit >= 0;
+  const refundedAmount = Number(pnl.refundedAmount || 0);
+  const hasRefund = refundedAmount > 0;
+  const taxSpread = Math.round(((pnl.taxFee || 0) - (pnl.salesTaxRemittance || 0)) * 100) / 100;
 
   return (
     <Paper variant="outlined" sx={{ p: 3, mb: 3, borderRadius: 2, overflow: "hidden" }}>
@@ -68,12 +71,14 @@ const ContractPnLCard = ({ pnl }) => {
           <TableRow>
             <TableCell>
               <Typography variant="body2" fontWeight={600}>Service Price</Typography>
-              <Typography variant="caption" color="text.secondary">85% to Restorer / 15% Take Rate</Typography>
+              <Typography variant="caption" color="text.secondary">
+                {hasRefund ? "Captured Service vs. Settled Restorer Payout" : "85% to Restorer / 15% Take Rate"}
+              </Typography>
             </TableCell>
             <TableCell align="right">{money(pnl.servicePrice)}</TableCell>
             <TableCell align="right">-{money(pnl.payoutAmount)}</TableCell>
-            <TableCell align="right" sx={{ color: "#10B981", fontWeight: 700 }}>
-              +{money(pnl.platformFee)}
+            <TableCell align="right" sx={{ color: pnl.platformFee >= 0 ? "#10B981" : "#EF4444", fontWeight: 700 }}>
+              {pnl.platformFee >= 0 ? "+" : ""}{money(pnl.platformFee)}
             </TableCell>
           </TableRow>
 
@@ -104,14 +109,30 @@ const ContractPnLCard = ({ pnl }) => {
           <TableRow>
             <TableCell>
               <Typography variant="body2" fontWeight={600}>Sales Tax Remittance</Typography>
-              <Typography variant="caption" color="text.secondary">Pass-Through to Tax Authorities</Typography>
+              <Typography variant="caption" color="text.secondary">
+                {hasRefund && taxSpread > 0 ? "Returned to Customer via Refund" : "Pass-Through to Tax Authorities"}
+              </Typography>
             </TableCell>
             <TableCell align="right">{money(pnl.taxFee)}</TableCell>
             <TableCell align="right">-{money(pnl.salesTaxRemittance)}</TableCell>
             <TableCell align="right" sx={{ color: "text.secondary", fontWeight: 600 }}>
-              $0.00
+              {taxSpread > 0 ? `+${money(taxSpread)}` : "$0.00"}
             </TableCell>
           </TableRow>
+
+          {hasRefund && (
+            <TableRow>
+              <TableCell>
+                <Typography variant="body2" fontWeight={600}>Customer Refund</Typography>
+                <Typography variant="caption" color="text.secondary">Returned to Buyer via Stripe</Typography>
+              </TableCell>
+              <TableCell align="right">—</TableCell>
+              <TableCell align="right">-{money(refundedAmount)}</TableCell>
+              <TableCell align="right" sx={{ color: "#EF4444", fontWeight: 700 }}>
+                -{money(refundedAmount)}
+              </TableCell>
+            </TableRow>
+          )}
 
           <TableRow>
             <TableCell>

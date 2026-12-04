@@ -21,6 +21,7 @@ export const GET_ADMIN_DISPUTE_QUEUE = gql`
         memberPriorDisputes
         createdAt
         severityScore
+        returnDeliveredAt
       }
     }
   }
@@ -36,6 +37,16 @@ export const GET_ADMIN_DISPUTE_DETAIL = gql`
         payoutStatus
         preDisputeStatus
         preDisputePayoutStatus
+        pendingResolution {
+          refundCents
+          payoutCents
+          banUser
+          banMember
+          reason
+          approvedBy
+          approvedAt
+          returnDeliveredAt
+        }
         declaredMarketValue
         boxIncluded
         proposedPrice
@@ -84,6 +95,8 @@ export const GET_ADMIN_DISPUTE_DETAIL = gql`
             backView { url note key }
             inside { url note key }
             tongue { url note key }
+            sizeTag { url note key }
+            boxLabel { url note key }
             box { url note key }
             other { url note key }
           }
@@ -136,6 +149,7 @@ export const GET_ADMIN_DISPUTE_DETAIL = gql`
         taxFee
         payoutAmount
         platformFee
+        refundedAmount
         actualLabelCost
         actualInsurancePremium
         estimatedStripeFee
@@ -215,6 +229,49 @@ export const WRITE_OFF_MEMBER_DEBT = gql`
     writeOffMemberDebt(entryId: $entryId, reason: $reason)
   }
 `;
+
+export const GET_MEMBER_DEBT_STATUS = gql`
+  query MemberDebtStatus($memberId: ID!) {
+    memberDebtStatus(memberId: $memberId) {
+      outstandingCents
+      capCents
+      capOverrideCents
+      isOverCap
+    }
+  }
+`;
+
+export const SET_MEMBER_DEBT_CAP_OVERRIDE = gql`
+  mutation SetMemberDebtCapOverride($memberId: ID!, $capCents: Int) {
+    setMemberDebtCapOverride(memberId: $memberId, capCents: $capCents)
+  }
+`;
+
+export const APPROVE_RETURN_FOR_REFUND = gql`
+  mutation ApproveReturnForRefund(
+    $contractId: ID!
+    $refundCents: Int!
+    $payoutCents: Int
+    $banUser: Boolean
+    $banMember: Boolean
+    $reason: String
+  ) {
+    approveReturnForRefund(
+      contractId: $contractId
+      refundCents: $refundCents
+      payoutCents: $payoutCents
+      banUser: $banUser
+      banMember: $banMember
+      reason: $reason
+    )
+  }
+`;
+
+export const COMPLETE_RETURN_FOR_REFUND = gql`
+  mutation CompleteReturnForRefund($contractId: ID!) {
+    completeReturnForRefund(contractId: $contractId)
+  }
+`;
 export const RESOLVE_DISPUTE_FOR_USER = gql`
   mutation ResolveDisputeForUser($contractId: ID!, $banMember: Boolean, $banUser: Boolean, $reason: String) {
     resolveDisputeForUser(contractId: $contractId, banMember: $banMember, banUser: $banUser, reason: $reason)
@@ -250,8 +307,8 @@ export const RESOLVE_DISPUTE_INCONCLUSIVE = gql`
 `;
 
 export const GET_ADMIN_CONTRACTS = gql`
-  query GetAdminContracts($status: String, $search: String, $limit: Int, $offset: Int) {
-    adminContracts(status: $status, search: $search, limit: $limit, offset: $offset) {
+  query GetAdminContracts($status: String, $search: String, $timeframe: String, $limit: Int, $offset: Int) {
+    adminContracts(status: $status, search: $search, timeframe: $timeframe, limit: $limit, offset: $offset) {
       total
       metrics {
         totalVolume
@@ -299,6 +356,7 @@ export const GET_ADMIN_CONTRACTS = gql`
           taxFee
           payoutAmount
           platformFee
+          refundedAmount
           actualLabelCost
           actualInsurancePremium
           estimatedStripeFee
@@ -321,6 +379,16 @@ export const GET_ADMIN_CONTRACT_DETAIL = gql`
       orderRef
       status
       payoutStatus
+      pendingResolution {
+        refundCents
+        payoutCents
+        banUser
+        banMember
+        reason
+        approvedBy
+        approvedAt
+        returnDeliveredAt
+      }
       declaredMarketValue
       boxIncluded
       proposedPrice
@@ -369,6 +437,8 @@ export const GET_ADMIN_CONTRACT_DETAIL = gql`
           backView { url note key }
           inside { url note key }
           tongue { url note key }
+          sizeTag { url note key }
+          boxLabel { url note key }
           box { url note key }
           other { url note key }
         }
@@ -407,6 +477,7 @@ export const GET_ADMIN_CONTRACT_DETAIL = gql`
         taxFee
         payoutAmount
         platformFee
+        refundedAmount
         actualLabelCost
         actualInsurancePremium
         estimatedStripeFee

@@ -70,6 +70,8 @@ export const CONTRACT_FULL_FIELDS = gql`
         backView { url note }
         inside { url note }
         tongue { url note }
+        sizeTag { url note }
+        boxLabel { url note }
         box { url note }
         other { url note }
       }

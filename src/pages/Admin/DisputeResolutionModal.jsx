@@ -23,6 +23,7 @@ import {
   RESOLVE_DISPUTE_FOR_MEMBER,
   RESOLVE_DISPUTE_INCONCLUSIVE,
   DISMISS_DISPUTE,
+  APPROVE_RETURN_FOR_REFUND,
   MEMBER_OUTSTANDING_DEBT,
   CHARGE_MEMBER_DEBT,
   WRITE_OFF_MEMBER_DEBT,
@@ -152,6 +153,20 @@ const DisputeResolutionModal = ({
   const [resumeStatus, setResumeStatus] = useState("");
   const effectiveResume = resumeStatus || contract?.preDisputeStatus || "";
 
+  // Detect whether shoes are likely still with the restorer (outbound not yet delivered)
+  const outboundDelivered =
+    (contract?.timeline || []).some((t) => t?.event === "RETURN_DELIVERED") ||
+    ["DELIVERED_TO_USER", "COMPLETED"].includes(contract?.preDisputeStatus);
+  const shoesLikelyWithRestorer =
+    !outboundDelivered &&
+    (["ARRIVED_AT_MEMBER", "WORK_IN_PROGRESS", "READY_FOR_RETURN"].includes(
+      contract?.preDisputeStatus
+    ) ||
+      (contract?.timeline || []).some((t) => t?.event === "INBOUND_DELIVERED"));
+  const [requireReturnForRefund, setRequireReturnForRefund] = useState(
+    shoesLikelyWithRestorer
+  );
+
   // GraphQL mutations & queries
   const [resolveUser, { loading: loadingUser }] = useMutation(
     RESOLVE_DISPUTE_FOR_USER
@@ -162,6 +177,8 @@ const DisputeResolutionModal = ({
   const [resolveInconclusive, { loading: loadingInconclusive }] = useMutation(
     RESOLVE_DISPUTE_INCONCLUSIVE
   );
+  const [approveReturnForRefund, { loading: loadingApproveReturn }] =
+    useMutation(APPROVE_RETURN_FOR_REFUND);
   const [chargeDebt] = useMutation(CHARGE_MEMBER_DEBT);
   const [writeOffDebt] = useMutation(WRITE_OFF_MEMBER_DEBT);
   const [dismissDispute, { loading: loadingDismiss }] =
@@ -175,7 +192,12 @@ const DisputeResolutionModal = ({
   });
   const alreadyOwes = Number(debtData?.memberOutstandingDebt || 0);
 
-  const loading = loadingUser || loadingMember || loadingInconclusive || loadingDismiss;
+  const loading =
+    loadingUser ||
+    loadingMember ||
+    loadingInconclusive ||
+    loadingApproveReturn ||
+    loadingDismiss;
 
   // Numbers & math
   const rawRefundCents = Math.round(Number(refundDollars || 0) * 100);
@@ -195,6 +217,11 @@ const DisputeResolutionModal = ({
 
   const allocatedCents = effectiveRefundCents + effectivePayoutCents;
   const retainsCents = maxCents - effectiveRefundCents - effectivePayoutCents;
+
+  const canRequireReturn = !dismissMode && !outboundDelivered && effectiveRefundCents > 0;
+  const effectiveRequireReturn = canRequireReturn && requireReturnForRefund;
+  const activeShippingPayer =
+    effectiveRequireReturn && shippingPayer === "member" ? "platform" : shippingPayer;
 
   // Validation
   let validationError = null;
@@ -231,7 +258,7 @@ const DisputeResolutionModal = ({
   // Retained escrow from order - Shippo label spend - transit insurance - Stripe card fee.
   // Member receivables are NOT cash — shown separately as pending collection.
   const platformDebtRecoveryDollars =
-    shippingPayer === "member" ? shippingChargeCents / 100 : 0;
+    activeShippingPayer === "member" ? shippingChargeCents / 100 : 0;
   const netCashNow =
     retainsCents / 100 - sunkTransit - estimatedStripeFee;
 
@@ -241,7 +268,7 @@ const DisputeResolutionModal = ({
   // debts (including any entry created above) before transferring. "Net" figures
   // below are what the restorer actually receives, barring concurrent changes.
   const newMemberDebt =
-    shippingPayer === "member" ? shippingChargeCents / 100 : 0;
+    activeShippingPayer === "member" ? shippingChargeCents / 100 : 0;
   const totalMemberDebt = alreadyOwes + newMemberDebt;
   // If restorer receives payout now, debt netting will deduct from it:
   const netTransferredToRestorer = Math.max(
@@ -353,8 +380,26 @@ const DisputeResolutionModal = ({
         onClose();
         return;
       }
+
+      // Deferred return-for-refund path: freeze funds in escrow until return tracking confirms delivery
+      if (effectiveRequireReturn) {
+        await approveReturnForRefund({
+          variables: {
+            contractId: contract.id,
+            refundCents: effectiveRefundCents,
+            payoutCents: effectivePayoutCents,
+            banUser: banCustomer,
+            banMember,
+            reason: reason.trim(),
+          },
+        });
+        onSuccess();
+        onClose();
+        return;
+      }
+
       // 1. If restorer incurs shipping debt, record it in ledger first
-      if (shippingPayer === "member" && shippingChargeCents > 0) {
+      if (activeShippingPayer === "member" && shippingChargeCents > 0) {
         if (!memberId) {
           setErrorMsg(
             "Cannot charge shipping: restorer not found on this contract."
@@ -787,6 +832,72 @@ const DisputeResolutionModal = ({
                 </Box>
               </Box>
 
+              {/* Return-for-refund gate when customer receives refund and outbound not yet delivered */}
+              {canRequireReturn && (
+                <Box
+                  sx={{
+                    p: 1.5,
+                    mb: 2,
+                    borderRadius: 1.5,
+                    bgcolor: effectiveRequireReturn
+                      ? "rgba(245, 158, 11, 0.08)"
+                      : "action.hover",
+                    border: effectiveRequireReturn
+                      ? "1px solid rgba(245, 158, 11, 0.45)"
+                      : "1px solid transparent",
+                  }}
+                >
+                  <Box
+                    sx={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      flexWrap: "wrap",
+                      gap: 1,
+                    }}
+                  >
+                    <FormControlLabel
+                      control={
+                        <Checkbox
+                          checked={requireReturnForRefund}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setRequireReturnForRefund(checked);
+                            if (checked && shippingPayer === "member") {
+                              setShippingPayer("platform");
+                            }
+                          }}
+                          color="warning"
+                        />
+                      }
+                      label={
+                        <Typography variant="body2" fontWeight={700}>
+                          Require return shipment before releasing refund (Awaiting Return)
+                        </Typography>
+                      }
+                    />
+                    {shoesLikelyWithRestorer && (
+                      <Chip
+                        size="small"
+                        label="Shoes likely with restorer"
+                        color="warning"
+                        variant="outlined"
+                        sx={{ fontWeight: 700, fontSize: "0.7rem" }}
+                      />
+                    )}
+                  </Box>
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ display: "block", pl: 4 }}
+                  >
+                    When enabled, funds remain frozen in escrow (AWAITING_RETURN_FOR_REFUND)
+                    until outbound return tracking confirms delivery. Refunds, payouts, and bans
+                    execute only once you complete the return-for-refund.
+                  </Typography>
+                </Box>
+              )}
+
               {/* Who absorbs shipping pills */}
               <Typography
                 variant="caption"
@@ -800,41 +911,54 @@ const DisputeResolutionModal = ({
                 <Chip
                   label="Platform absorbs (Goodwill / Shared)"
                   clickable
-                  color={shippingPayer === "platform" ? "primary" : "default"}
+                  color={activeShippingPayer === "platform" ? "primary" : "default"}
                   variant={
-                    shippingPayer === "platform" ? "filled" : "outlined"
+                    activeShippingPayer === "platform" ? "filled" : "outlined"
                   }
                   onClick={() => setShippingPayer("platform")}
                   sx={{ fontWeight: 700 }}
                 />
                 <Chip
                   label="Restorer incurs debt (Member Ledger)"
-                  clickable
-                  color={shippingPayer === "member" ? "warning" : "default"}
-                  variant={shippingPayer === "member" ? "filled" : "outlined"}
-                  onClick={() => setShippingPayer("member")}
+                  clickable={!effectiveRequireReturn}
+                  disabled={effectiveRequireReturn}
+                  color={activeShippingPayer === "member" ? "warning" : "default"}
+                  variant={activeShippingPayer === "member" ? "filled" : "outlined"}
+                  onClick={() => {
+                    if (!effectiveRequireReturn) setShippingPayer("member");
+                  }}
                   sx={{ fontWeight: 700 }}
                 />
                 <Chip
                   label="Customer absorbs (Deducted from refund)"
                   clickable
-                  color={shippingPayer === "user" ? "info" : "default"}
-                  variant={shippingPayer === "user" ? "filled" : "outlined"}
+                  color={activeShippingPayer === "user" ? "info" : "default"}
+                  variant={activeShippingPayer === "user" ? "filled" : "outlined"}
                   onClick={() => setShippingPayer("user")}
                   sx={{ fontWeight: 700 }}
                 />
                 <Chip
                   label="N/A (Already factored into refund box)"
                   clickable
-                  color={shippingPayer === "none" ? "default" : "default"}
-                  variant={shippingPayer === "none" ? "filled" : "outlined"}
+                  color={activeShippingPayer === "none" ? "default" : "default"}
+                  variant={activeShippingPayer === "none" ? "filled" : "outlined"}
                   onClick={() => setShippingPayer("none")}
                   sx={{ fontWeight: 700 }}
                 />
               </Box>
+              {effectiveRequireReturn && (
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ display: "block", mb: 1.5 }}
+                >
+                  Restorer ledger debt charging is disabled while deferring execution for return
+                  shipment.
+                </Typography>
+              )}
 
               {/* Conditional Amount Controls */}
-              {shippingPayer === "member" && (
+              {activeShippingPayer === "member" && (
                 <Box
                   sx={{
                     p: 1.5,
@@ -890,7 +1014,7 @@ const DisputeResolutionModal = ({
                 </Box>
               )}
 
-              {shippingPayer === "platform" && (
+              {activeShippingPayer === "platform" && (
                 <Typography
                   variant="caption"
                   color="text.secondary"
@@ -1070,7 +1194,7 @@ const DisputeResolutionModal = ({
                       {money(alreadyOwes)}
                     </Typography>
                   </Box>
-                  {shippingPayer === "member" && (
+                  {activeShippingPayer === "member" && (
                     <Box
                       sx={{
                         display: "flex",
@@ -1220,7 +1344,7 @@ const DisputeResolutionModal = ({
                       -{money(estimatedStripeFee)}
                     </Typography>
                   </Box>
-                  {shippingPayer === "member" && (
+                  {activeShippingPayer === "member" && (
                     <Box
                       sx={{
                         display: "flex",
@@ -1316,7 +1440,7 @@ const DisputeResolutionModal = ({
                 />
               </Box>
 
-              {!dismissMode && banMember && shippingPayer === "member" && shippingChargeCents > 0 && (
+              {!dismissMode && banMember && activeShippingPayer === "member" && shippingChargeCents > 0 && (
                 <Alert severity="warning" sx={{ mb: 1.5 }}>
                   Banning the restorer while charging them {money(shippingChargeCents / 100)} in
                   shipping debt means future payouts will not be available to net this ledger debt
@@ -1340,13 +1464,22 @@ const DisputeResolutionModal = ({
         {/* STEP 2: REVIEW & CONFIRM */}
         {step === "review" && (
           <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <Alert severity="info">
-              Please review the final money movements and order status below
-              before executing. This will trigger Stripe transfers/refunds and
-              ledger updates.
-            </Alert>
+            {effectiveRequireReturn ? (
+              <Alert severity="warning">
+                This decision will move the order to <strong>Awaiting Return for Refund</strong>{" "}
+                (<code>AWAITING_RETURN_FOR_REFUND</code>). Funds remain frozen in escrow — no
+                Stripe refund, payout, or account ban executes until return tracking confirms
+                delivery and you complete the refund.
+              </Alert>
+            ) : (
+              <Alert severity="info">
+                Please review the final money movements and order status below
+                before executing. This will trigger Stripe transfers/refunds and
+                ledger updates.
+              </Alert>
+            )}
 
-            {!dismissMode && banMember && shippingPayer === "member" && shippingChargeCents > 0 && (
+            {!dismissMode && banMember && activeShippingPayer === "member" && shippingChargeCents > 0 && (
               <Alert severity="warning">
                 Banning the restorer while charging them {money(shippingChargeCents / 100)} in
                 shipping debt means future payouts will not be available to net this ledger debt
@@ -1399,6 +1532,19 @@ const DisputeResolutionModal = ({
               </Typography>
 
               <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+                {effectiveRequireReturn && (
+                  <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <Typography variant="body2" color="text.secondary">
+                      Execution Mode:
+                    </Typography>
+                    <Chip
+                      size="small"
+                      label="Deferred — Awaiting Return Shipment"
+                      color="warning"
+                      sx={{ fontWeight: 700 }}
+                    />
+                  </Box>
+                )}
                 <Box sx={{ display: "flex", justifyContent: "space-between" }}>
                   <Typography variant="body2" color="text.secondary">
                     Total Captured Escrow:
@@ -1422,6 +1568,7 @@ const DisputeResolutionModal = ({
                           shippingChargeCents / 100
                         )} transit cost deducted)`
                       : ""}
+                    {effectiveRequireReturn ? " (held until return delivered)" : ""}
                   </Typography>
                 </Box>
                 <Box sx={{ display: "flex", justifyContent: "space-between" }}>
@@ -1440,10 +1587,13 @@ const DisputeResolutionModal = ({
                           {money(totalMemberDebt)} outstanding debt)
                         </Typography>
                       )}
-                      {!totalMemberDebt && " (now via Stripe Connect)"}
+                      {!totalMemberDebt &&
+                        (effectiveRequireReturn
+                          ? " (held until return delivered)"
+                          : " (now via Stripe Connect)")}
                     </Typography>
                 </Box>
-                {shippingPayer === "member" && shippingChargeCents > 0 && (
+                {activeShippingPayer === "member" && shippingChargeCents > 0 && (
                   <Box
                     sx={{ display: "flex", justifyContent: "space-between" }}
                   >
@@ -1563,6 +1713,8 @@ const DisputeResolutionModal = ({
               <CircularProgress size={20} color="inherit" />
             ) : dismissMode ? (
               "Confirm Dismissal"
+            ) : effectiveRequireReturn ? (
+              "Approve & Await Return"
             ) : (
               "Confirm & Execute Settlement"
             )}
