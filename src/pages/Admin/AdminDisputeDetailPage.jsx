@@ -34,6 +34,7 @@ import ContractPnLCard from "./ContractPnLCard";
 import DisputeResolutionModal from "./DisputeResolutionModal";
 import EvidenceStrip from "../../components/EvidenceStrip";
 import ImagePreviewDialog from "../../components/ImagePreviewDialog";
+import ChangeOrdersSummaryCard from "../../components/ChangeOrdersSummaryCard";
 import Timeline from "../../components/Timeline";
 import {
   FiArrowLeft,
@@ -339,10 +340,15 @@ const AdminDisputeDetailPage = () => {
                 SERVICE
               </Typography>
               <Typography variant="h4" fontWeight={800} sx={{ mt: 0.5 }}>
-                {money(contract.price ?? contract.proposedPrice ?? 0)}
+                {money(
+                  (contract.price ?? contract.proposedPrice ?? 0) +
+                    (Number(contract.supplementalServiceTotal) || 0)
+                )}
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                agreed price
+                {Number(contract.supplementalServiceTotal) > 0
+                  ? `base + ${money(contract.supplementalServiceTotal)} add-ons`
+                  : "agreed price"}
               </Typography>
             </Box>
           </Grid2>
@@ -525,6 +531,14 @@ const AdminDisputeDetailPage = () => {
             )}
           </Paper>
 
+          {/* Supplemental Change Orders & Unified Payment Breakdown */}
+          <ChangeOrdersSummaryCard
+            contract={contract}
+            role="admin"
+            onPreview={setPreviewUrl}
+            pnl={pnl}
+          />
+
           {/* Shared Photo Evidence Strip */}
           <EvidenceStrip contract={contract} onPreview={setPreviewUrl} />
 
@@ -580,12 +594,44 @@ const AdminDisputeDetailPage = () => {
                       <Typography variant="body2" sx={{ wordBreak: "break-word" }}>
                         {msg.content}
                       </Typography>
-                      {msg.metadata?.price != null && (
-                        <Chip
-                          size="small"
-                          label={`Price Proposal: ${money(msg.metadata.price)} (${msg.metadata.status || "sent"})`}
-                          sx={{ mt: 1, fontWeight: 700 }}
-                        />
+                      {msg.type === "CHANGE_ORDER_PROPOSAL" ? (
+                        <Box sx={{ mt: 1 }}>
+                          <Chip
+                            size="small"
+                            label={`Change Order (${msg.metadata?.changeOrderType === "SCOPE_EXPANSION" ? "Scope Expansion" : "Add-On"}): ${msg.metadata?.title || "Untitled"} · ${money(msg.metadata?.price)} (${msg.metadata?.status || "sent"})`}
+                            sx={{ fontWeight: 700, maxWidth: "100%" }}
+                          />
+                          {Array.isArray(msg.metadata?.evidencePhotos) &&
+                            msg.metadata.evidencePhotos.length > 0 && (
+                              <Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap", mt: 0.75 }}>
+                                {msg.metadata.evidencePhotos.map((url, idx) => (
+                                  <Box
+                                    key={`${msg.id}-ev-${idx}`}
+                                    component="img"
+                                    src={url}
+                                    alt={`Evidence ${idx + 1}`}
+                                    onClick={() => setPreviewUrl(url)}
+                                    sx={{
+                                      width: 48,
+                                      height: 48,
+                                      borderRadius: 1,
+                                      objectFit: "cover",
+                                      cursor: "pointer",
+                                      border: "1px solid rgba(255,255,255,0.25)",
+                                    }}
+                                  />
+                                ))}
+                              </Box>
+                            )}
+                        </Box>
+                      ) : (
+                        msg.metadata?.price != null && (
+                          <Chip
+                            size="small"
+                            label={`Price Proposal: ${money(msg.metadata.price)} (${msg.metadata.status || "sent"})`}
+                            sx={{ mt: 1, fontWeight: 700 }}
+                          />
+                        )
                       )}
                     </Box>
                   );

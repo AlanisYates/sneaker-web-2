@@ -35,10 +35,12 @@ import CancelContractModal from "../../components/CancelContractModal";
 import EvidenceStrip from "../../components/EvidenceStrip";
 import UnboxingCheckpoint from "../../components/UnboxingCheckpoint";
 import PackagingPhotoCard from "../../components/PackagingPhotoCard";
-import { MARK_WORK_COMPLETE, MARK_RETURN_SHIPPED } from "../../context/graphql/escrowMutations";
+import { MARK_WORK_COMPLETE, MARK_RETURN_SHIPPED, PROPOSE_CHANGE_ORDER } from "../../context/graphql/escrowMutations";
 import ReportIssueEntry, { FreezeBanner, isFrozen } from "../../components/FlagIssue";
 import UnderReviewModal from "../../components/UnderReviewModal";
 import CompletedModal from "../../components/CompletedModal";
+import ChangeOrdersSummaryCard, { isLivePendingChangeOrder } from "../../components/ChangeOrdersSummaryCard";
+import ProposeChangeOrderModal from "../../components/ProposeChangeOrderModal";
 
 const INITIATE_CONTRACT_CHAT = gql`
   mutation InitiateContractChat($contractId: ID!) {
@@ -209,6 +211,7 @@ const WorkReturnActions = ({ contract }) => {
   };
 
   if (contract.status === "WORK_IN_PROGRESS") {
+    const hasPendingChangeOrder = (contract.changeOrders || []).some(isLivePendingChangeOrder);
     return (
       <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>
         <Typography variant="h6" fontWeight={600} sx={{ mb: 1 }}>
@@ -217,11 +220,17 @@ const WorkReturnActions = ({ contract }) => {
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           Mark the restoration complete to stage the return — you&apos;ll print the return label next.
         </Typography>
+        {hasPendingChangeOrder && (
+          <Alert severity="warning" sx={{ mb: 2, borderRadius: 2 }}>
+            A change order is currently pending customer response. It must be paid, declined, or
+            canceled before you can mark work complete.
+          </Alert>
+        )}
         {errorMsg && <Alert severity="error" sx={{ mb: 2, borderRadius: 2 }}>{errorMsg}</Alert>}
         <Button
           variant="contained"
           fullWidth
-          disabled={completing}
+          disabled={completing || hasPendingChangeOrder}
           onClick={() => run(markComplete)}
           sx={{ bgcolor: "#FFD100", color: "#000", fontWeight: 700, textTransform: "none", "&:hover": { bgcolor: "#E6BC00" } }}
         >
@@ -276,8 +285,15 @@ const EarningsSummary = ({ contract }) => {
   if (!contract || contract.status === "CANCELED") return null;
   const service = Number(contract.price ?? contract.proposedPrice) || 0;
   if (service <= 0) return null;
-  const fee = Math.round(service * 0.15 * 100) / 100;
-  const net = Number(contract.payoutAmount) || Math.round((service - fee) * 100) / 100;
+  const paidSupplemental =
+    contract.supplementalServiceTotal != null
+      ? Number(contract.supplementalServiceTotal)
+      : (contract.changeOrders || [])
+          .filter((co) => co.status === "PAID")
+          .reduce((sum, co) => sum + (Number(co.amount) || 0), 0);
+  const totalService = service + paidSupplemental;
+  const fee = Math.round(totalService * 0.15 * 100) / 100;
+  const net = Number(contract.payoutAmount) || Math.round((totalService - fee) * 100) / 100;
 
   const row = (label, value) => (
     <Box key={label} sx={{ display: "flex", justifyContent: "space-between", gap: 2, mb: 1 }}>
@@ -291,7 +307,8 @@ const EarningsSummary = ({ contract }) => {
       <Typography variant="h6" fontWeight={600} sx={{ mb: 2 }}>
         Your earnings
       </Typography>
-      {row("Service price", `$${service.toFixed(2)}`)}
+      {row("Base service price", `$${service.toFixed(2)}`)}
+      {paidSupplemental > 0 && row("Supplemental add-ons", `+$${paidSupplemental.toFixed(2)}`)}
       {row("Platform fee (15%)", `−$${fee.toFixed(2)}`)}
       <Divider sx={{ my: 1.5 }} />
       {row("You earn", `$${net.toFixed(2)}`)}
@@ -378,15 +395,32 @@ const ContractReviewSummary = () => {
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
   const [previewUrl, setPreviewUrl] = useState(null);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [proposeModalOpen, setProposeModalOpen] = useState(false);
 
-  const { loading, error, data } = useQuery(GET_CONTRACT_BY_ORDER_REF, {
+  const { loading, error, data, refetch } = useQuery(GET_CONTRACT_BY_ORDER_REF, {
     variables: { orderRef },
     fetchPolicy: "cache-and-network",
   });
 
   const [initiateChat, { loading: chatLoading }] = useMutation(INITIATE_CONTRACT_CHAT);
+  const [proposeChangeOrderMutation, { loading: proposingChangeOrder }] = useMutation(
+    PROPOSE_CHANGE_ORDER,
+    {
+      refetchQueries: orderRef
+        ? [{ query: GET_CONTRACT_BY_ORDER_REF, variables: { orderRef } }]
+        : [],
+      awaitRefetchQueries: true,
+    }
+  );
 
   const contract = data?.contractById;
+
+  const handleProposeChangeOrder = async (input) => {
+    await proposeChangeOrderMutation({
+      variables: { input: { ...input, contractId: contract?.id } },
+    });
+    await refetch();
+  };
 
   const handleChatClick = async () => {
     if (contract?.chatId) {
@@ -484,6 +518,14 @@ const ContractReviewSummary = () => {
       <DeliveredPayoutCard contract={contract} />
       <UnboxingCheckpoint contract={contract} />
       <WorkReturnActions contract={contract} />
+      <ChangeOrdersSummaryCard
+        contract={contract}
+        role="member"
+        canPropose={!frozen && ["ARRIVED_AT_MEMBER", "WORK_IN_PROGRESS"].includes(contract.status)}
+        onOpenPropose={() => setProposeModalOpen(true)}
+        onPreview={setPreviewUrl}
+        onUpdated={refetch}
+      />
 
       <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>
         <Typography variant="h5" fontWeight={600} mb={2}>
@@ -789,6 +831,14 @@ const ContractReviewSummary = () => {
         onClose={() => setCancelModalOpen(false)}
         contract={contract}
         userRole="member"
+      />
+
+      <ProposeChangeOrderModal
+        open={proposeModalOpen}
+        onClose={() => setProposeModalOpen(false)}
+        contract={contract}
+        onSubmit={handleProposeChangeOrder}
+        isSubmitting={proposingChangeOrder}
       />
 
       <ImagePreviewDialog open={!!previewUrl} url={previewUrl} onClose={() => setPreviewUrl(null)} />

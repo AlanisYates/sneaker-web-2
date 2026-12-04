@@ -16,6 +16,7 @@ import ReportIssueEntry, { FreezeBanner, isFrozen } from "../../components/FlagI
 import UnderReviewModal from "../../components/UnderReviewModal";
 import CompletedModal from "../../components/CompletedModal";
 import DeliveredReviewActions from "../../components/DeliveredReviewActions";
+import ChangeOrdersSummaryCard from "../../components/ChangeOrdersSummaryCard";
 
 const money = (n) =>
   `$${(Number(n) || 0).toLocaleString("en-US", {
@@ -40,7 +41,7 @@ const UserContractPage = () => {
   // Labels are bought asynchronously after the Stripe webhook lands, so a
   // fresh payment briefly has no labelUrl. Poll until it appears, then
   // stop. Unpaid contracts never poll.
-  const { data, loading, error, startPolling, stopPolling } = useQuery(GET_CONTRACT_BY_ORDER_REF, {
+  const { data, loading, error, startPolling, stopPolling, refetch } = useQuery(GET_CONTRACT_BY_ORDER_REF, {
     variables: { orderRef },
     skip: !orderRef,
     fetchPolicy: "network-only",
@@ -110,7 +111,18 @@ const UserContractPage = () => {
     .join(" ");
   const statusCfg = STATUS_UI_CONFIG[contract.status] ?? { label: contract.status, color: colors.textSecondary };
   const servicePrice = contract.price ?? contract.proposedPrice ?? 0;
-  const total = servicePrice + (contract.shippingFee || 0) + (contract.insuranceFee || 0) + (contract.taxFee || 0);
+  const supplementalTotal =
+    contract.supplementalServiceTotal != null
+      ? Number(contract.supplementalServiceTotal)
+      : (contract.changeOrders || [])
+          .filter((co) => co.status === "PAID")
+          .reduce((sum, co) => sum + (Number(co.amount) || 0), 0);
+  const total =
+    servicePrice +
+    supplementalTotal +
+    (contract.shippingFee || 0) +
+    (contract.insuranceFee || 0) +
+    (contract.taxFee || 0);
   const canReview =
     contract.status === "PRICE_PROPOSED" || contract.status === "AWAITING_PAYMENT";
   const canCancel = ["PENDING_REVIEW", "PRICE_PROPOSED", "AWAITING_PAYMENT", "READY_TO_SHIP"].includes(
@@ -163,6 +175,13 @@ const UserContractPage = () => {
 
       <DeliveredReviewActions contract={contract} />
 
+      <ChangeOrdersSummaryCard
+        contract={contract}
+        role="client"
+        onPreview={setPreviewUrl}
+        onUpdated={refetch}
+      />
+
       {canReview && (
         <Paper variant="outlined" sx={{ p: { xs: 3, md: 4 }, mb: 3, display: "flex", flexDirection: "column", alignItems: "center", bgcolor: "#FFD10011", borderColor: "#FFD100", borderRadius: 2 }}>
           <Typography variant="h6" fontWeight={700} sx={{ mb: 1, textAlign: "center" }}>
@@ -196,6 +215,12 @@ const UserContractPage = () => {
                 <Typography variant="body2" color="text.secondary">{contract.selectedServiceMenuItem?.name || "Restoration Services"}</Typography>
                 <Typography variant="body2" fontWeight={600}>{money(servicePrice)}</Typography>
               </Box>
+              {supplementalTotal > 0 && (
+                <Box sx={{ display: "flex", justifyContent: "space-between", mb: 1 }}>
+                  <Typography variant="body2" color="text.secondary">Supplemental Change Orders</Typography>
+                  <Typography variant="body2" fontWeight={600}>{money(supplementalTotal)}</Typography>
+                </Box>
+              )}
               <Box sx={{ display: "flex", justifyContent: "space-between", mb: 1 }}>
                 <Typography variant="body2" color="text.secondary">Shipping (Round Trip)</Typography>
                 <Typography variant="body2" fontWeight={600}>{money(contract.shippingFee || 0)}</Typography>

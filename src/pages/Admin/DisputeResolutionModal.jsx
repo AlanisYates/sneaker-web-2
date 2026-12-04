@@ -115,17 +115,52 @@ const DisputeResolutionModal = ({
 }) => {
   const [step, setStep] = useState("edit"); // "edit" | "review"
 
-  // Allocation state
-  const totalCaptured =
-    (contract?.price ?? contract?.proposedPrice ?? 0) +
-    (contract?.shippingFee || 0) +
-    (contract?.insuranceFee || 0) +
-    (contract?.taxFee || 0);
-  const maxCents = Math.round(totalCaptured * 100);
+  // Allocation state — includes base contract + all PAID change orders without
+  // double-counting co.taxFee (top-level contract.taxFee also receives $inc of co.taxFee).
+  const allChangeOrders = Array.isArray(contract?.changeOrders)
+    ? contract.changeOrders
+    : [];
+  const paidChangeOrders = allChangeOrders.filter((co) => co.status === "PAID");
+  const settledChangeOrders = allChangeOrders.filter(
+    (co) => co.status === "PAID" || co.status === "REFUNDED"
+  );
+  const allCoTaxDollars = settledChangeOrders.reduce(
+    (sum, co) => sum + (Number(co.taxFee) || 0),
+    0
+  );
+  const fallbackBaseTax = Math.max(
+    0,
+    (Number(contract?.taxFee) || 0) - allCoTaxDollars
+  );
+  const fallbackBaseCapturedCents = Math.round(
+    ((Number(contract?.price ?? contract?.proposedPrice ?? 0)) +
+      (Number(contract?.shippingFee) || 0) +
+      (Number(contract?.insuranceFee) || 0) +
+      fallbackBaseTax) *
+      100
+  );
+  const baseCapturedCents =
+    contract?.baseCapturedCents != null
+      ? Number(contract.baseCapturedCents)
+      : fallbackBaseCapturedCents;
+  const paidCoCapturedCents = paidChangeOrders.reduce((sum, co) => {
+    if (co.capturedCents != null) return sum + Number(co.capturedCents);
+    return (
+      sum + Math.round(((Number(co.amount) || 0) + (Number(co.taxFee) || 0)) * 100)
+    );
+  }, 0);
+  const grossCapturedCents = baseCapturedCents + paidCoCapturedCents;
+  const alreadyRefundedCents =
+    (Number(contract?.baseRefundedCents) || 0) +
+    paidChangeOrders.reduce((sum, co) => sum + (Number(co.refundedCents) || 0), 0);
+  const maxCents = Math.max(0, grossCapturedCents - alreadyRefundedCents);
+  const totalCaptured = maxCents / 100;
   const fullPayout = contract?.payoutAmount ?? pnl?.payoutAmount ?? 0;
   const sunkLabels = pnl?.actualLabelCost || contract?.shippingFee || 0;
+  const paymentCount = 1 + paidChangeOrders.length;
   const estimatedStripeFee =
-    pnl?.estimatedStripeFee ?? Math.round((totalCaptured * 0.029 + 0.3) * 100) / 100;
+    pnl?.estimatedStripeFee ??
+    Math.round(((grossCapturedCents / 100) * 0.029 + 0.3 * paymentCount) * 100) / 100;
 
   const [refundDollars, setRefundDollars] = useState(totalCaptured.toFixed(2));
   const [payoutDollars, setPayoutDollars] = useState("0.00");
@@ -639,6 +674,9 @@ const DisputeResolutionModal = ({
                   <Typography variant="caption" color="text.secondary">
                     Distribute captured funds ({money(totalCaptured)}) between
                     customer and restorer
+                    {alreadyRefundedCents > 0
+                      ? ` · net of ${money(alreadyRefundedCents / 100)} already refunded`
+                      : ""}
                   </Typography>
                 </Box>
                 <Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap" }}>
@@ -670,6 +708,19 @@ const DisputeResolutionModal = ({
                   />
                 </Box>
               </Box>
+
+              {paidChangeOrders.length > 0 && (
+                <Alert severity="info" sx={{ mb: 2 }}>
+                  <strong>
+                    Multi-Payment Order ({paymentCount} captured charges — includes{" "}
+                    {paidChangeOrders.length} paid change order
+                    {paidChangeOrders.length > 1 ? "s" : ""}):
+                  </strong>{" "}
+                  Refunds are distributed <strong>LIFO</strong> across Stripe payments — newest
+                  paid change order PaymentIntent(s) are refunded first, then the original base
+                  PaymentIntent.
+                </Alert>
+              )}
 
               {/* Bench / Labor fee quick-apply input */}
               <Box
@@ -1456,6 +1507,15 @@ const DisputeResolutionModal = ({
                 Please review the final money movements and order status below
                 before executing. This will trigger Stripe transfers/refunds and
                 ledger updates.
+              </Alert>
+            )}
+
+            {!dismissMode && paidChangeOrders.length > 0 && effectiveRefundCents > 0 && (
+              <Alert severity="info">
+                <strong>Multi-PI LIFO Refund:</strong> Customer refund of{" "}
+                <strong>{money(effectiveRefundCents / 100)}</strong> will be applied to the newest
+                paid change order PaymentIntent(s) first, then any remainder to the original base
+                PaymentIntent.
               </Alert>
             )}
 

@@ -1,7 +1,48 @@
 import React, { useMemo } from "react";
 import { Box, Typography, Chip, useTheme, useMediaQuery } from "@mui/material";
 import { format } from "date-fns";
+import {
+    FiPlusCircle,
+    FiCheckCircle,
+    FiXCircle,
+    FiSlash,
+    FiClock,
+    FiRotateCcw,
+} from "react-icons/fi";
 import { useColors } from "../theme/colors";
+
+const CHANGE_ORDER_EVENT_META = {
+    CHANGE_ORDER_PROPOSED: {
+        label: "Change Order Proposed",
+        color: "#F59E0B",
+        Icon: FiPlusCircle,
+    },
+    CHANGE_ORDER_PAID: {
+        label: "Change Order Paid",
+        color: "#10B981",
+        Icon: FiCheckCircle,
+    },
+    CHANGE_ORDER_DECLINED: {
+        label: "Change Order Declined",
+        color: "#EF4444",
+        Icon: FiXCircle,
+    },
+    CHANGE_ORDER_CANCELED: {
+        label: "Change Order Canceled",
+        color: "#6B7280",
+        Icon: FiSlash,
+    },
+    CHANGE_ORDER_EXPIRED: {
+        label: "Change Order Expired",
+        color: "#9CA3AF",
+        Icon: FiClock,
+    },
+    CHANGE_ORDER_LATE_PAYMENT_REFUNDED: {
+        label: "Late Change Order Payment Auto-Refunded",
+        color: "#8B5CF6",
+        Icon: FiRotateCcw,
+    },
+};
 
 const isAdminEvent = (eventType, actor) => {
     if (typeof actor === "string" && actor.toLowerCase().includes("admin")) return true;
@@ -81,6 +122,12 @@ const getEventDisplay = (eventType) => {
         READY_FOR_RETURN: "Ready for Return",
         ARRIVED_AT_MEMBER: "Arrived at Restorer",
         PENDING_REVIEW: "Pending Review",
+        CHANGE_ORDER_PROPOSED: "Change Order Proposed",
+        CHANGE_ORDER_PAID: "Change Order Paid",
+        CHANGE_ORDER_DECLINED: "Change Order Declined",
+        CHANGE_ORDER_CANCELED: "Change Order Canceled",
+        CHANGE_ORDER_EXPIRED: "Change Order Expired",
+        CHANGE_ORDER_LATE_PAYMENT_REFUNDED: "Late Change Order Payment Auto-Refunded",
         // legacy fallbacks
         MEMBER_REVIEWED: "Member Reviewed",
         PRICE_PROPOSED: "Price Proposed",
@@ -105,6 +152,15 @@ const formatTimestamp = (timestamp) => {
 const TimelineItem = ({ event, date, isLast, colors, actor, reason, refundCents }) => {
     const admin = isAdminEvent(event?.rawEvent, actor);
     const actorChip = getActorChip(actor);
+    const coMeta = CHANGE_ORDER_EVENT_META[event?.rawEvent] || null;
+    const CoIcon = coMeta?.Icon || null;
+    const dotColor = coMeta
+        ? coMeta.color
+        : admin
+        ? "#8B5CF6"
+        : actorChip
+        ? actorChip.color
+        : "#FFD100";
     return (
         <Box sx={{ display: "flex", position: "relative", mb: isLast ? 0 : 2.5 }}>
             <Box sx={{ position: "relative", width: "16px", mr: 2, flexShrink: 0 }}>
@@ -113,7 +169,7 @@ const TimelineItem = ({ event, date, isLast, colors, actor, reason, refundCents 
                         width: "12px",
                         height: "12px",
                         borderRadius: "50%",
-                        bgcolor: admin ? "#8B5CF6" : actorChip ? actorChip.color : "#FFD100",
+                        bgcolor: dotColor,
                         zIndex: 2,
                         position: "absolute",
                         top: "4px",
@@ -135,7 +191,8 @@ const TimelineItem = ({ event, date, isLast, colors, actor, reason, refundCents 
                 )}
             </Box>
             <Box sx={{ pb: isLast ? 0 : 0.5, flex: 1, minWidth: 0 }}>
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
+                    {CoIcon && <CoIcon size={14} color={coMeta.color} style={{ flexShrink: 0 }} />}
                     <Typography sx={{ fontSize: "0.85rem", fontWeight: 700, color: colors.textPrimary, lineHeight: 1.3 }}>
                         {event?.title || event}
                     </Typography>

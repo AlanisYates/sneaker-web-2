@@ -17,6 +17,7 @@ import { GET_ADMIN_CONTRACT_DETAIL } from "./graphql";
 import ContractPnLCard from "./ContractPnLCard";
 import EvidenceStrip from "../../components/EvidenceStrip";
 import ImagePreviewDialog from "../../components/ImagePreviewDialog";
+import ChangeOrdersSummaryCard from "../../components/ChangeOrdersSummaryCard";
 import Timeline from "../../components/Timeline";
 import Header from "../../components/Header";
 import {
@@ -230,6 +231,14 @@ const AdminContractDetailPage = () => {
               </Box>
             )}
           </Paper>
+
+          {/* Supplemental Change Orders & Unified Payment Breakdown */}
+          <ChangeOrdersSummaryCard
+            contract={contract}
+            role="admin"
+            onPreview={setPreviewUrl}
+            pnl={pnl}
+          />
 
           {/* Shared Photo Evidence Strip */}
           <EvidenceStrip contract={contract} onPreview={setPreviewUrl} />

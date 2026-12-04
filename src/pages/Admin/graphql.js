@@ -56,6 +56,29 @@ export const GET_ADMIN_DISPUTE_DETAIL = gql`
         insuranceFee
         shippingFee
         taxFee
+        payoutAmount
+        changeOrders {
+          id
+          type
+          title
+          description
+          evidencePhotos
+          amount
+          platformFee
+          payoutAmount
+          taxFee
+          capturedCents
+          refundedCents
+          status
+          stripePaymentIntentId
+          stripeRefundIds
+          proposedAt
+          respondedAt
+          declineReason
+        }
+        supplementalServiceTotal
+        baseCapturedCents
+        baseRefundedCents
         insuranceDeclined
         signatureRequired
         inboundTracking {
@@ -139,6 +162,12 @@ export const GET_ADMIN_DISPUTE_DETAIL = gql`
         metadata {
           price
           status
+          expiresAt
+          changeOrderId
+          changeOrderType
+          title
+          description
+          evidencePhotos
         }
       }
       pnl {
@@ -396,6 +425,29 @@ export const GET_ADMIN_CONTRACT_DETAIL = gql`
       insuranceFee
       shippingFee
       taxFee
+      payoutAmount
+      changeOrders {
+        id
+        type
+        title
+        description
+        evidencePhotos
+        amount
+        platformFee
+        payoutAmount
+        taxFee
+        capturedCents
+        refundedCents
+        status
+        stripePaymentIntentId
+        stripeRefundIds
+        proposedAt
+        respondedAt
+        declineReason
+      }
+      supplementalServiceTotal
+      baseCapturedCents
+      baseRefundedCents
       insuranceDeclined
       signatureRequired
       inboundTracking {
