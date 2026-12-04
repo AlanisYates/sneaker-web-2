@@ -157,6 +157,8 @@ const DisputeResolutionModal = ({
   const totalCaptured = maxCents / 100;
   const fullPayout = contract?.payoutAmount ?? pnl?.payoutAmount ?? 0;
   const sunkLabels = pnl?.actualLabelCost || contract?.shippingFee || 0;
+  const sunkInsurance = pnl?.actualInsurancePremium ?? contract?.insuranceFee ?? 0;
+  const sunkTransit = Math.round((sunkLabels + sunkInsurance) * 100) / 100;
   const paymentCount = 1 + paidChangeOrders.length;
   const estimatedStripeFee =
     pnl?.estimatedStripeFee ??
@@ -167,11 +169,11 @@ const DisputeResolutionModal = ({
   const [laborFeeInput, setLaborFeeInput] = useState("");
   const [preset, setPreset] = useState("CUSTOMER_FULL"); // "CUSTOMER_FULL" | "HALF_HALF" | "MEMBER_FULL" | "CUSTOM"
 
-  // Shipping & Return liability state
+  // Shipping & Transit Insurance liability state
   // "platform" | "member" | "user" | "none"
   const [shippingPayer, setShippingPayer] = useState("platform");
   const [shippingChargeDollars, setShippingChargeDollars] = useState(
-    sunkLabels > 0 ? sunkLabels.toFixed(2) : "0.00"
+    sunkTransit > 0 ? sunkTransit.toFixed(2) : "0.00"
   );
 
   // Administrative actions
@@ -288,12 +290,12 @@ const DisputeResolutionModal = ({
   const isValid = !validationError;
 
   // Platform Net Cash calculation:
-  // Retained escrow from order - Shippo label spend - Stripe card fee.
+  // Retained escrow from order - Shippo label spend - transit insurance - Stripe card fee.
   // Member receivables are NOT cash — shown separately as pending collection.
   const platformDebtRecoveryDollars =
     activeShippingPayer === "member" ? shippingChargeCents / 100 : 0;
   const netCashNow =
-    retainsCents / 100 - sunkLabels - estimatedStripeFee;
+    retainsCents / 100 - sunkTransit - estimatedStripeFee;
 
   // Restorer Ledger math:
   // Display-only mirror of the backend guarantee: payout mutations receive the
@@ -559,8 +561,8 @@ const DisputeResolutionModal = ({
             color="text.secondary"
             sx={{ display: "block", fontWeight: 600, mt: 0.25 }}
           >
-            Escrow Inflow: {money(totalCaptured)} · Shippo Postage Sunk:{" "}
-            {money(sunkLabels)} · Est. Stripe Fee: {money(estimatedStripeFee)}
+            Escrow Inflow: {money(totalCaptured)} · Sunk Transit (Labels + Insurance):{" "}
+            {money(sunkTransit)} · Est. Stripe Fee: {money(estimatedStripeFee)}
           </Typography>
         </Box>
         <Chip
@@ -821,10 +823,12 @@ const DisputeResolutionModal = ({
             >
               <Box sx={{ mb: 1.5 }}>
                 <Typography variant="subtitle1" fontWeight={800}>
-                  2. Shipping & Return Logistics
+                  2. Shipping &amp; Transit Insurance
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  Who absorbs the sunk round-trip postage ({money(sunkLabels)})?
+                  Who absorbs the non-recoverable transit cost ({money(sunkTransit)}:{" "}
+                  {money(sunkLabels)} postage
+                  {sunkInsurance > 0 ? ` + ${money(sunkInsurance)} insurance` : ""})?
                 </Typography>
               </Box>
 
@@ -952,7 +956,7 @@ const DisputeResolutionModal = ({
                 color="text.secondary"
                 sx={{ display: "block", mb: 1 }}
               >
-                WHO ABSORBS SHIPPING POSTAGE:
+                WHO ABSORBS SHIPPING &amp; TRANSIT INSURANCE:
               </Typography>
               <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", mb: 2 }}>
                 <Chip
@@ -985,7 +989,7 @@ const DisputeResolutionModal = ({
                   sx={{ fontWeight: 700 }}
                 />
                 <Chip
-                  label="N/A (No shipping adjustment)"
+                  label="N/A (Already factored into refund box)"
                   clickable
                   color={activeShippingPayer === "none" ? "default" : "default"}
                   variant={activeShippingPayer === "none" ? "filled" : "outlined"}
@@ -1019,15 +1023,15 @@ const DisputeResolutionModal = ({
                   }}
                 >
                   <TextField
-                    label="Shipping debt charged to restorer ($)"
+                    label="Transit debt charged to restorer ($)"
                     size="small"
                     type="number"
                     value={shippingChargeDollars}
                     onChange={(e) => setShippingChargeDollars(e.target.value)}
-                    sx={{ maxWidth: 200 }}
+                    sx={{ maxWidth: 220 }}
                   />
                   <Typography variant="caption" color="text.secondary">
-                    Logged as outstanding debt. Member owes {money(alreadyOwes)}{" "}
+                    Logged as outstanding debt (postage + insurance). Member owes {money(alreadyOwes)}{" "}
                     already. Automatically netted from future payouts.
                   </Typography>
                 </Box>
@@ -1047,15 +1051,15 @@ const DisputeResolutionModal = ({
                   }}
                 >
                   <TextField
-                    label="Postage deducted from customer refund ($)"
+                    label="Transit cost deducted from refund ($)"
                     size="small"
                     type="number"
                     value={shippingChargeDollars}
                     onChange={(e) => setShippingChargeDollars(e.target.value)}
-                    sx={{ maxWidth: 220 }}
+                    sx={{ maxWidth: 240 }}
                   />
                   <Typography variant="caption" color="text.secondary">
-                    Customer covers shipping. This amount is subtracted directly
+                    Customer covers non-refundable labels &amp; insurance. Subtracted directly
                     from their refund.
                   </Typography>
                 </Box>
@@ -1067,7 +1071,7 @@ const DisputeResolutionModal = ({
                   color="text.secondary"
                   sx={{ display: "block" }}
                 >
-                  Sneaker Society absorbs the label spend. No debt is charged to
+                  Sneaker Society absorbs the label &amp; insurance spend. No debt is charged to
                   the restorer, and customer refund is not penalized.
                 </Typography>
               )}
@@ -1361,6 +1365,22 @@ const DisputeResolutionModal = ({
                       -{money(sunkLabels)}
                     </Typography>
                   </Box>
+                  {sunkInsurance > 0 && (
+                    <Box
+                      sx={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        mb: 0.5,
+                      }}
+                    >
+                      <Typography variant="caption" color="text.secondary">
+                        Sunk Transit Insurance:
+                      </Typography>
+                      <Typography variant="caption" fontWeight={600}>
+                        -{money(sunkInsurance)}
+                      </Typography>
+                    </Box>
+                  )}
                   <Box
                     sx={{
                       display: "flex",
@@ -1606,7 +1626,7 @@ const DisputeResolutionModal = ({
                     {shippingPayer === "user"
                       ? ` (${money(
                           shippingChargeCents / 100
-                        )} postage deducted)`
+                        )} transit cost deducted)`
                       : ""}
                     {effectiveRequireReturn ? " (held until return delivered)" : ""}
                   </Typography>
