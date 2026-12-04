@@ -302,16 +302,18 @@ const EarningsSummary = ({ contract }) => {
     </Box>
   );
 
+  const isFinalized = contract.status === "COMPLETED" || contract.payoutStatus === "paid";
+
   return (
     <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>
       <Typography variant="h6" fontWeight={600} sx={{ mb: 2 }}>
         Your earnings
       </Typography>
-      {row("Base service price", `$${service.toFixed(2)}`)}
-      {paidSupplemental > 0 && row("Supplemental add-ons", `+$${paidSupplemental.toFixed(2)}`)}
-      {row("Platform fee (15%)", `−$${fee.toFixed(2)}`)}
+      {row("Base service", `$${service.toFixed(2)}`)}
+      {paidSupplemental > 0 && row("Added services", `+$${paidSupplemental.toFixed(2)}`)}
+      {row("Platform fee", `−$${fee.toFixed(2)}`)}
       <Divider sx={{ my: 1.5 }} />
-      {row("You earn", `$${net.toFixed(2)}`)}
+      {row(isFinalized ? "Your payout" : "Estimated payout", `$${net.toFixed(2)}`)}
     </Paper>
   );
 };

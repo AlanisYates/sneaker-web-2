@@ -315,7 +315,7 @@ const Chat = ({
                     },
                   }}
                 >
-                  + Change Order / Add-On
+                  Add Service
                 </Button>
               </span>
             </Tooltip>

@@ -241,11 +241,6 @@ const ChangeOrdersSummaryCard = ({
       ? Number(contract.supplementalServiceTotal)
       : paidCOs.reduce((sum, co) => sum + (Number(co.amount) || 0), 0);
 
-  const supplementalPayout = settledCOs.reduce((sum, co) => {
-    if (co.payoutAmount != null) return sum + Number(co.payoutAmount);
-    return sum + Math.round((Number(co.amount) || 0) * 0.85 * 100) / 100;
-  }, 0);
-
   const totalPayout =
     contract.payoutAmount != null
       ? Number(contract.payoutAmount)
@@ -253,7 +248,10 @@ const ChangeOrdersSummaryCard = ({
       ? Number(pnl.payoutAmount)
       : Math.round((baseService + supplementalServiceTotal) * 0.85 * 100) / 100;
 
-  const basePayout = Math.max(0, Math.round((totalPayout - supplementalPayout) * 100) / 100);
+  const totalPlatformFee =
+    contract.platformFee != null
+      ? Number(contract.platformFee)
+      : Math.max(0, Math.round((baseService + supplementalServiceTotal - totalPayout) * 100) / 100);
 
   const showPaymentBreakdown = settledCOs.length > 0 || (role === "admin" && changeOrders.length > 0);
   const showPayoutBreakdown =
@@ -315,7 +313,7 @@ const ChangeOrdersSummaryCard = ({
                     },
                   }}
                 >
-                  + Propose Change Order / Add-On
+                  Add Service
                 </Button>
               </span>
             </Tooltip>
@@ -690,29 +688,43 @@ const ChangeOrdersSummaryCard = ({
         {showPayoutBreakdown && (
           <Box sx={{ mt: 2, pt: 2, borderTop: "1px solid", borderColor: "divider" }}>
             <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1 }}>
-              Restorer Payout Breakdown
+              {role === "admin" ? "Restorer Payout" : "Payout Summary"}
             </Typography>
             <Box sx={{ p: 2, borderRadius: 2, bgcolor: "rgba(16, 185, 129, 0.06)", border: "1px solid rgba(16, 185, 129, 0.25)" }}>
               <Box sx={{ display: "flex", justifyContent: "space-between", mb: 0.5 }}>
                 <Typography variant="body2" color="text.secondary">
-                  Base Service Payout ({money(baseService)} × 85%)
+                  Base service
                 </Typography>
                 <Typography variant="body2" fontWeight={700}>
-                  {money(basePayout)}
+                  {money(baseService)}
+                </Typography>
+              </Box>
+              <Box sx={{ display: "flex", justifyContent: "space-between", mb: 0.5 }}>
+                <Typography variant="body2" color="text.secondary">
+                  Added services{paidCOs.length > 0 ? ` (${paidCOs.length})` : ""}
+                </Typography>
+                <Typography variant="body2" fontWeight={700}>
+                  +{money(supplementalServiceTotal)}
                 </Typography>
               </Box>
               <Box sx={{ display: "flex", justifyContent: "space-between", mb: 0.75 }}>
                 <Typography variant="body2" color="text.secondary">
-                  Supplemental Add-Ons Payout ({money(supplementalServiceTotal)} × 85%)
+                  Platform fee
                 </Typography>
-                <Typography variant="body2" fontWeight={700}>
-                  +{money(supplementalPayout)}
+                <Typography variant="body2" color="text.secondary" fontWeight={500}>
+                  −{money(totalPlatformFee)}
                 </Typography>
               </Box>
               <Divider sx={{ my: 0.75 }} />
               <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <Typography variant="subtitle2" fontWeight={800}>
-                  Total Combined Payout
+                  {contract.status === "COMPLETED" || contract.payoutStatus === "paid"
+                    ? role === "admin"
+                      ? "Restorer Payout"
+                      : "Your Payout"
+                    : role === "admin"
+                    ? "Estimated Restorer Payout"
+                    : "Estimated Payout"}
                 </Typography>
                 <Typography variant="subtitle1" fontWeight={800} color="success.main">
                   {money(totalPayout)}

@@ -297,21 +297,21 @@ const ProposeChangeOrderModal = ({
             {/* Live Payout Breakdown */}
             <Paper variant="outlined" sx={{ p: 2, borderRadius: 2, bgcolor: "action.hover" }}>
               <Typography variant="caption" fontWeight={800} color="text.secondary" sx={{ display: "block", mb: 1 }}>
-                PAYOUT BREAKDOWN
+                PAYOUT SUMMARY
               </Typography>
               <Box sx={{ display: "flex", justifyContent: "space-between", mb: 0.5 }}>
-                <Typography variant="body2" color="text.secondary">Supplemental Service Price</Typography>
+                <Typography variant="body2" color="text.secondary">Added service</Typography>
                 <Typography variant="body2" fontWeight={700}>${gross.toFixed(2)}</Typography>
               </Box>
               <Box sx={{ display: "flex", justifyContent: "space-between", mb: 0.75 }}>
-                <Typography variant="body2" color="text.secondary">Platform Fee (15%)</Typography>
-                <Typography variant="body2" color="error.main" fontWeight={600}>
-                  -${platformFee.toFixed(2)}
+                <Typography variant="body2" color="text.secondary">Platform fee</Typography>
+                <Typography variant="body2" color="text.secondary" fontWeight={500}>
+                  −${platformFee.toFixed(2)}
                 </Typography>
               </Box>
               <Divider sx={{ my: 0.75 }} />
               <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <Typography variant="body2" fontWeight={800}>Your Additional Payout (85%)</Typography>
+                <Typography variant="body2" fontWeight={800}>Estimated Additional Payout</Typography>
                 <Typography variant="subtitle1" fontWeight={800} color="success.main">
                   ${payoutAmount.toFixed(2)}
                 </Typography>
@@ -319,7 +319,7 @@ const ProposeChangeOrderModal = ({
               <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.75, mt: 1 }}>
                 <FiInfo size={13} style={{ flexShrink: 0, marginTop: 2 }} />
                 <Typography variant="caption" color="text.secondary">
-                  Added to your single combined payout at contract completion. Customer sees applicable sales tax at checkout ($0 extra shipping or insurance).
+                  Added to your payout when the order completes. No extra shipping or insurance charged.
                 </Typography>
               </Box>
             </Paper>
