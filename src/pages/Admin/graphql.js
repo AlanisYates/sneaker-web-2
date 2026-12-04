@@ -178,6 +178,7 @@ export const GET_ADMIN_DISPUTE_DETAIL = gql`
         taxFee
         payoutAmount
         platformFee
+        refundedAmount
         actualLabelCost
         actualInsurancePremium
         estimatedStripeFee
@@ -384,6 +385,7 @@ export const GET_ADMIN_CONTRACTS = gql`
           taxFee
           payoutAmount
           platformFee
+          refundedAmount
           actualLabelCost
           actualInsurancePremium
           estimatedStripeFee
@@ -527,6 +529,7 @@ export const GET_ADMIN_CONTRACT_DETAIL = gql`
         taxFee
         payoutAmount
         platformFee
+        refundedAmount
         actualLabelCost
         actualInsurancePremium
         estimatedStripeFee
