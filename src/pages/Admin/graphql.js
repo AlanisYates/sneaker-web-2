@@ -89,8 +89,27 @@ export const GET_ADMIN_DISPUTE_DETAIL = gql`
           carrier
           trackingNumber
         }
+        inboundShipmentId
+        inboundTransactionId
         inboundLabelUrl
+        outboundShipmentId
+        outboundTransactionId
         outboundLabelUrl
+        outboundLabelStatus
+        outboundLabelError
+        outboundLabelAttemptedAt
+        labelCostActual
+        returnShipTo {
+          name
+          street1
+          street2
+          city
+          state
+          zip
+          country
+          phone
+          email
+        }
         unboxingPhotos
         packagingPhotos
         returnPackagingPhotos
@@ -460,8 +479,27 @@ export const GET_ADMIN_CONTRACT_DETAIL = gql`
         carrier
         trackingNumber
       }
+      inboundShipmentId
+      inboundTransactionId
       inboundLabelUrl
+      outboundShipmentId
+      outboundTransactionId
       outboundLabelUrl
+      outboundLabelStatus
+      outboundLabelError
+      outboundLabelAttemptedAt
+      labelCostActual
+      returnShipTo {
+        name
+        street1
+        street2
+        city
+        state
+        zip
+        country
+        phone
+        email
+      }
       unboxingPhotos
       packagingPhotos
       returnPackagingPhotos
@@ -541,5 +579,17 @@ export const GET_ADMIN_CONTRACT_DETAIL = gql`
         insuranceSpread
       }
     }
+  }
+`;
+
+export const RETRY_OUTBOUND_LABEL = gql`
+  mutation AdminRetryOutboundLabel($contractId: ID!) {
+    retryOutboundLabel(contractId: $contractId)
+  }
+`;
+
+export const UPDATE_CONTRACT_RETURN_ADDRESS = gql`
+  mutation AdminUpdateContractReturnAddress($contractId: ID!, $data: ReturnShipToInput!) {
+    updateContractReturnAddress(contractId: $contractId, data: $data)
   }
 `;

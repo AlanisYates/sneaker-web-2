@@ -10,10 +10,15 @@ import {
   Divider,
   Avatar,
   Grid2,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  TextField,
 } from "@mui/material";
 import { useParams, useNavigate } from "react-router-dom";
-import { useQuery } from "@apollo/client";
-import { GET_ADMIN_CONTRACT_DETAIL } from "./graphql";
+import { useMutation, useQuery } from "@apollo/client";
+import { GET_ADMIN_CONTRACT_DETAIL, RETRY_OUTBOUND_LABEL, UPDATE_CONTRACT_RETURN_ADDRESS } from "./graphql";
 import ContractPnLCard from "./ContractPnLCard";
 import EvidenceStrip from "../../components/EvidenceStrip";
 import ImagePreviewDialog from "../../components/ImagePreviewDialog";
@@ -27,9 +32,232 @@ import {
   FiTruck,
   FiExternalLink,
   FiAlertTriangle,
+  FiRefreshCw,
+  FiEdit3,
 } from "react-icons/fi";
 
 const money = (val) => `$${Number(val || 0).toFixed(2)}`;
+
+const EMPTY_RETURN_SHIP_TO = {
+  name: "",
+  street1: "",
+  street2: "",
+  city: "",
+  state: "",
+  zip: "",
+  country: "US",
+  phone: "",
+  email: "",
+};
+
+const RETURN_LABEL_STATUS = {
+  NONE: { label: "Not generated", color: "default" },
+  PURCHASING: { label: "Purchasing…", color: "info" },
+  READY: { label: "Ready", color: "success" },
+  FAILED: { label: "Failed — retry needed", color: "error" },
+};
+
+const addressLines = (address) => {
+  if (!address) return [];
+  return [
+    address.name,
+    address.street1,
+    address.street2,
+    [address.city, address.state, address.zip].filter(Boolean).join(", "),
+    address.country,
+    address.phone,
+    address.email,
+  ].filter(Boolean);
+};
+
+const ReturnLabelAdminCard = ({ contract, queryOrderRef }) => {
+  const refetchOrderRef = queryOrderRef || contract?.orderRef;
+  const [retryLabel, { loading: retrying }] = useMutation(RETRY_OUTBOUND_LABEL, {
+    refetchQueries: refetchOrderRef
+      ? [{ query: GET_ADMIN_CONTRACT_DETAIL, variables: { orderRef: refetchOrderRef } }]
+      : [],
+  });
+  const [saveAddress, { loading: saving }] = useMutation(UPDATE_CONTRACT_RETURN_ADDRESS, {
+    refetchQueries: refetchOrderRef
+      ? [{ query: GET_ADMIN_CONTRACT_DETAIL, variables: { orderRef: refetchOrderRef } }]
+      : [],
+  });
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(EMPTY_RETURN_SHIP_TO);
+  const [errorMsg, setErrorMsg] = useState(null);
+
+  const labelMinted = Boolean(
+    contract.outboundLabelUrl ||
+      contract.outboundTransactionId ||
+      contract.outboundShipmentId
+  );
+  const labelPurchasing = contract.outboundLabelStatus === "PURCHASING";
+  const addressLocked =
+    labelMinted ||
+    labelPurchasing ||
+    ["RETURN_SHIPPED", "DELIVERED_TO_USER", "COMPLETED", "CANCELED"].includes(contract.status);
+  const canRetry =
+    !labelMinted &&
+    ["READY_FOR_RETURN", "RETURN_SHIPPED", "AWAITING_RETURN_FOR_REFUND"].includes(
+      contract.status
+    );
+  const statusMeta = RETURN_LABEL_STATUS[contract.outboundLabelStatus] || RETURN_LABEL_STATUS.NONE;
+  const address = contract.returnShipTo;
+  const lines = addressLines(address);
+
+  const openEditor = () => {
+    setDraft({ ...EMPTY_RETURN_SHIP_TO, ...(address || {}), country: address?.country || "US" });
+    setErrorMsg(null);
+    setOpen(true);
+  };
+
+  const handleRetry = async () => {
+    setErrorMsg(null);
+    try {
+      await retryLabel({ variables: { contractId: contract.id } });
+    } catch (err) {
+      setErrorMsg(err.message || "Failed to generate return label.");
+    }
+  };
+
+  const handleSave = async () => {
+    setErrorMsg(null);
+    try {
+      await saveAddress({
+        variables: {
+          contractId: contract.id,
+          data: {
+            name: draft.name?.trim() || null,
+            street1: draft.street1?.trim(),
+            street2: draft.street2?.trim() || null,
+            city: draft.city?.trim(),
+            state: draft.state?.trim(),
+            zip: draft.zip?.trim(),
+            country: draft.country?.trim() || "US",
+            phone: draft.phone?.trim() || null,
+            email: draft.email?.trim() || null,
+          },
+        },
+      });
+      setOpen(false);
+    } catch (err) {
+      setErrorMsg(err.message || "Failed to save return address.");
+    }
+  };
+
+  return (
+    <Paper variant="outlined" sx={{ p: 3, mb: 3, borderRadius: 2 }}>
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 2, flexWrap: "wrap" }}>
+        <Box>
+          <Typography variant="h6" fontWeight={700}>Return Label & Destination</Typography>
+          <Typography variant="caption" color="text.secondary">
+            The return label is minted when the restorer marks work complete.
+          </Typography>
+        </Box>
+        <Chip size="small" label={statusMeta.label} color={statusMeta.color} sx={{ fontWeight: 700 }} />
+      </Box>
+
+      {contract.outboundLabelError && contract.outboundLabelStatus === "FAILED" && (
+        <Alert severity="error" sx={{ mb: 2 }}>{contract.outboundLabelError}</Alert>
+      )}
+      {errorMsg && <Alert severity="error" sx={{ mb: 2 }}>{errorMsg}</Alert>}
+
+      <Grid2 container spacing={2}>
+        <Grid2 size={{ xs: 12, md: 7 }}>
+          <Typography variant="caption" color="text.secondary" fontWeight={700}>RETURN SHIP-TO</Typography>
+          {lines.length > 0 ? (
+            lines.map((line, idx) => (
+              <Typography key={idx} variant="body2" sx={{ overflowWrap: "anywhere" }}>{line}</Typography>
+            ))
+          ) : (
+            <Typography variant="body2" color="text.secondary">
+              Not set — the client&apos;s live profile address will be used.
+            </Typography>
+          )}
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+            {labelMinted
+              ? "Locked after the return label is minted."
+              : labelPurchasing
+                ? "Locked while the return label is being generated."
+                : addressLocked
+                  ? "Locked because this contract is no longer eligible for return address changes."
+                  : "Admin override available until the label is minted."}
+          </Typography>
+        </Grid2>
+        <Grid2 size={{ xs: 12, md: 5 }} sx={{ display: "flex", gap: 1, alignItems: "flex-start", justifyContent: { xs: "flex-start", md: "flex-end" } }}>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<FiEdit3 size={14} />}
+            disabled={addressLocked}
+            onClick={openEditor}
+            sx={{ textTransform: "none", fontWeight: 700 }}
+          >
+            Edit return address
+          </Button>
+          <Button
+            size="small"
+            variant="contained"
+            startIcon={retrying ? <CircularProgress size={14} color="inherit" /> : <FiRefreshCw size={14} />}
+            disabled={!canRetry || retrying || contract.outboundLabelStatus === "PURCHASING"}
+            onClick={handleRetry}
+            sx={{ textTransform: "none", fontWeight: 700, bgcolor: "#FFD100", color: "#000", "&:hover": { bgcolor: "#E6BC00" } }}
+          >
+            {labelMinted ? "Label ready" : "Retry return label"}
+          </Button>
+        </Grid2>
+      </Grid2>
+
+      <Dialog open={open} onClose={saving ? undefined : () => setOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontWeight: 700 }}>Edit return address</DialogTitle>
+        <DialogContent>
+          {errorMsg && <Alert severity="error" sx={{ mb: 2 }}>{errorMsg}</Alert>}
+          <Grid2 container spacing={2} sx={{ mt: 0 }}>
+            {[
+              ["name", "Name / business", false],
+              ["street1", "Street address", true],
+              ["street2", "Apt / suite", false],
+              ["city", "City", true],
+              ["state", "State", true],
+              ["zip", "ZIP", true],
+              ["country", "Country", false],
+              ["phone", "Phone", false],
+              ["email", "Email", false],
+            ].map(([field, label, required]) => (
+              <Grid2 key={field} size={{ xs: 12, sm: field === "street1" ? 12 : 6 }}>
+                <TextField
+                  fullWidth
+                  size="small"
+                  label={label}
+                  required={required}
+                  value={draft[field] || ""}
+                  onChange={(e) => setDraft((prev) => ({ ...prev, [field]: e.target.value }))}
+                />
+              </Grid2>
+            ))}
+          </Grid2>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setOpen(false)} disabled={saving}>Cancel</Button>
+          <Button
+            variant="contained"
+            onClick={handleSave}
+            disabled={
+              saving ||
+              !draft.street1?.trim() ||
+              !draft.city?.trim() ||
+              !draft.state?.trim() ||
+              !draft.zip?.trim()
+            }
+            sx={{ bgcolor: "#FFD100", color: "#000", fontWeight: 700, "&:hover": { bgcolor: "#E6BC00" } }}
+          >
+            {saving ? "Saving…" : "Save address"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </Paper>
+  );
+};
 
 const AdminContractDetailPage = () => {
   const { orderRef } = useParams();
@@ -128,6 +356,8 @@ const AdminContractDetailPage = () => {
         title={`Contract & P&L Audit: ${contract.orderRef || contract.id}`}
         subtitle="Itemized revenue, restorer payouts, shipping/insurance margins, and fulfillment evidence"
       />
+
+      <ReturnLabelAdminCard contract={contract} queryOrderRef={orderRef} />
 
       <Grid2 container spacing={3} sx={{ mt: 1 }}>
         {/* Left Column: Specs, Parties & Photo Evidence */}

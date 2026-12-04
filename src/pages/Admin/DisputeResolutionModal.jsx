@@ -65,6 +65,7 @@ const SHIP_EVENT_LABELS = {
   RETURN_SHIPPED: "Return shipped",
   RETURN_DELIVERED: "Return delivered",
   LABEL_GENERATION_FAILED: "Label generation delayed",
+  OUTBOUND_LABEL_FAILED: "Return label generation failed",
 };
 
 const legStatus = (contract, leg) => {
@@ -76,6 +77,7 @@ const legStatus = (contract, leg) => {
           "RETURN_SHIPPED",
           "RETURN_DELIVERED",
           "LABEL_GENERATION_FAILED",
+          "OUTBOUND_LABEL_FAILED",
         ].includes(t?.event)
   );
   const last = events
@@ -156,7 +158,7 @@ const DisputeResolutionModal = ({
   const maxCents = Math.max(0, grossCapturedCents - alreadyRefundedCents);
   const totalCaptured = maxCents / 100;
   const fullPayout = contract?.payoutAmount ?? pnl?.payoutAmount ?? 0;
-  const sunkLabels = pnl?.actualLabelCost || contract?.shippingFee || 0;
+  const sunkLabels = pnl?.actualLabelCost ?? contract?.shippingFee ?? 0;
   const sunkInsurance = pnl?.actualInsurancePremium ?? contract?.insuranceFee ?? 0;
   const sunkTransit = Math.round((sunkLabels + sunkInsurance) * 100) / 100;
   const paymentCount = 1 + paidChangeOrders.length;
@@ -877,8 +879,13 @@ const DisputeResolutionModal = ({
                       : ""}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
-                    {outbound.carrier || "USPS"}:{" "}
-                    {outbound.trackingNumber || "label generated at checkout"}
+                    {outbound.trackingNumber
+                      ? `${outbound.carrier || "USPS"}: ${outbound.trackingNumber}`
+                      : contract.outboundLabelStatus === "FAILED"
+                        ? "Return label generation failed — retry required"
+                        : !contract.outboundLabelUrl
+                          ? "Return label not generated yet"
+                          : "Label generated — awaiting carrier scan"}
                   </Typography>
                 </Box>
               </Box>

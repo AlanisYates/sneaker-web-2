@@ -48,13 +48,21 @@ const UserContractPage = () => {
   });
 
   const contractPreview = data?.contractById;
-  const needsLabelPoll =
+  const needsInboundLabelPoll =
     !!contractPreview &&
     (contractPreview.paymentStatus === "paid" ||
       !["PENDING_REVIEW", "PRICE_PROPOSED", "AWAITING_PAYMENT", "CANCELED"].includes(
         contractPreview.status
       )) &&
     !contractPreview.inboundLabelUrl;
+  const needsOutboundLabelPoll =
+    !!contractPreview &&
+    ["READY_FOR_RETURN", "RETURN_SHIPPED", "DELIVERED_TO_USER", "AWAITING_RETURN_FOR_REFUND"].includes(
+      contractPreview.status
+    ) &&
+    !contractPreview.outboundLabelUrl &&
+    contractPreview.outboundLabelStatus === "PURCHASING";
+  const needsLabelPoll = needsInboundLabelPoll || needsOutboundLabelPoll;
 
   useEffect(() => {
     if (needsLabelPoll) {
@@ -459,7 +467,13 @@ const UserContractPage = () => {
             <Typography variant="body2" color="text.secondary">{contract.outboundTracking.trackingNumber}</Typography>
           </Box>
         ) : (
-          <Typography variant="body2" color="text.disabled">Label pending</Typography>
+          <Typography variant="body2" color="text.disabled">
+            {contract.outboundLabelStatus === "FAILED"
+              ? "Return label delayed — the restorer has been notified"
+              : needsOutboundLabelPoll
+                ? "Preparing return label…"
+                : "Label pending"}
+          </Typography>
         )}
 
         <Box sx={{ mt: 3 }}>
@@ -468,7 +482,7 @@ const UserContractPage = () => {
             fullWidth
             disabled={!labelClickable}
             startIcon={
-              needsLabelPoll && !contract.inboundLabelUrl ? (
+              needsInboundLabelPoll && !contract.inboundLabelUrl ? (
                 <CircularProgress size={16} color="inherit" />
               ) : (
                 <FiPrinter size={18} />
@@ -513,9 +527,9 @@ const UserContractPage = () => {
               ? usedLabel
                 ? "See Tracking"
                 : "Print Shipping Label"
-              : (needsLabelPoll ? "Processing Label..." : "Label Unavailable")}
+              : (needsInboundLabelPoll ? "Processing Label..." : "Label Unavailable")}
           </Button>
-          {contract.status !== "CANCELED" && !contract.inboundLabelUrl && needsLabelPoll && (
+          {contract.status !== "CANCELED" && !contract.inboundLabelUrl && needsInboundLabelPoll && (
             <Typography variant="caption" color="text.secondary" sx={{ display: "block", textAlign: "center", mt: 1 }}>
               Usually takes under a minute. This page will automatically refresh.
             </Typography>
