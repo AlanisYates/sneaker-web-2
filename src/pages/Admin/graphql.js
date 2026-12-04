@@ -89,7 +89,11 @@ export const GET_ADMIN_DISPUTE_DETAIL = gql`
           carrier
           trackingNumber
         }
+        inboundShipmentId
+        inboundTransactionId
         inboundLabelUrl
+        outboundShipmentId
+        outboundTransactionId
         outboundLabelUrl
         outboundLabelStatus
         outboundLabelError
@@ -475,7 +479,11 @@ export const GET_ADMIN_CONTRACT_DETAIL = gql`
         carrier
         trackingNumber
       }
+      inboundShipmentId
+      inboundTransactionId
       inboundLabelUrl
+      outboundShipmentId
+      outboundTransactionId
       outboundLabelUrl
       outboundLabelStatus
       outboundLabelError

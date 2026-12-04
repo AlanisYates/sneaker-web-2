@@ -462,10 +462,18 @@ const ContractReviewSummary = () => {
   };
 
   const frozen = isFrozen(contract);
-  const labelLive = !!contract?.outboundLabelUrl && contract.status !== "CANCELED" && !frozen;
-  const needsLabelPoll = contract && !contract.outboundLabelUrl && [
-    "READY_FOR_RETURN", "RETURN_SHIPPED", "DELIVERED_TO_USER"
-  ].includes(contract.status) && contract.outboundLabelStatus !== "FAILED";
+  const canPrintFrozenReturn = contract?.status === "AWAITING_RETURN_FOR_REFUND";
+  const labelLive =
+    !!contract?.outboundLabelUrl &&
+    contract.status !== "CANCELED" &&
+    (!frozen || canPrintFrozenReturn);
+  const needsLabelPoll =
+    !!contract &&
+    !contract.outboundLabelUrl &&
+    ["READY_FOR_RETURN", "RETURN_SHIPPED", "DELIVERED_TO_USER", "AWAITING_RETURN_FOR_REFUND"].includes(
+      contract.status
+    ) &&
+    contract.outboundLabelStatus === "PURCHASING";
 
   useEffect(() => {
     if (needsLabelPoll) {
@@ -748,7 +756,7 @@ const ContractReviewSummary = () => {
           >
             {contract.status === "CANCELED"
               ? "Contract Canceled"
-              : frozen
+              : frozen && !canPrintFrozenReturn
               ? "Paused During Review"
               : contract.outboundLabelUrl 
               ? "Print Return Label" 
@@ -763,7 +771,7 @@ const ContractReviewSummary = () => {
           )}
           {contract.status !== "CANCELED" && !contract.outboundLabelUrl && contract.outboundLabelStatus === "FAILED" && (
             <Typography variant="caption" color="text.secondary" sx={{ display: "block", textAlign: "center", mt: 1 }}>
-              Label generation failed. The restorer can retry from their contract page.
+              Label generation failed. Use the retry button in the Ready for Return card above.
             </Typography>
           )}
         </Box>

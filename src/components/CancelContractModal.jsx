@@ -183,7 +183,7 @@ export default function CancelContractModal({
                   {money(servicePrice + taxFee)} (refundable)
                 </Typography>
               </Box>
-              {hasLabels && labelCost > 0 && (
+              {labelCost > 0 && (
                 <Box
                   sx={{
                     display: "flex",

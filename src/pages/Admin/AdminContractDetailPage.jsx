@@ -70,15 +70,16 @@ const addressLines = (address) => {
   ].filter(Boolean);
 };
 
-const ReturnLabelAdminCard = ({ contract }) => {
+const ReturnLabelAdminCard = ({ contract, queryOrderRef }) => {
+  const refetchOrderRef = queryOrderRef || contract?.orderRef;
   const [retryLabel, { loading: retrying }] = useMutation(RETRY_OUTBOUND_LABEL, {
-    refetchQueries: contract?.orderRef
-      ? [{ query: GET_ADMIN_CONTRACT_DETAIL, variables: { orderRef: contract.orderRef } }]
+    refetchQueries: refetchOrderRef
+      ? [{ query: GET_ADMIN_CONTRACT_DETAIL, variables: { orderRef: refetchOrderRef } }]
       : [],
   });
   const [saveAddress, { loading: saving }] = useMutation(UPDATE_CONTRACT_RETURN_ADDRESS, {
-    refetchQueries: contract?.orderRef
-      ? [{ query: GET_ADMIN_CONTRACT_DETAIL, variables: { orderRef: contract.orderRef } }]
+    refetchQueries: refetchOrderRef
+      ? [{ query: GET_ADMIN_CONTRACT_DETAIL, variables: { orderRef: refetchOrderRef } }]
       : [],
   });
   const [open, setOpen] = useState(false);
@@ -90,11 +91,16 @@ const ReturnLabelAdminCard = ({ contract }) => {
       contract.outboundTransactionId ||
       contract.outboundShipmentId
   );
+  const labelPurchasing = contract.outboundLabelStatus === "PURCHASING";
   const addressLocked =
     labelMinted ||
+    labelPurchasing ||
     ["RETURN_SHIPPED", "DELIVERED_TO_USER", "COMPLETED", "CANCELED"].includes(contract.status);
   const canRetry =
-    !labelMinted && ["READY_FOR_RETURN", "RETURN_SHIPPED"].includes(contract.status);
+    !labelMinted &&
+    ["READY_FOR_RETURN", "RETURN_SHIPPED", "AWAITING_RETURN_FOR_REFUND"].includes(
+      contract.status
+    );
   const statusMeta = RETURN_LABEL_STATUS[contract.outboundLabelStatus] || RETURN_LABEL_STATUS.NONE;
   const address = contract.returnShipTo;
   const lines = addressLines(address);
@@ -169,7 +175,13 @@ const ReturnLabelAdminCard = ({ contract }) => {
             </Typography>
           )}
           <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
-            {addressLocked ? "Locked after the return label is minted." : "Admin override available until the label is minted."}
+            {labelMinted
+              ? "Locked after the return label is minted."
+              : labelPurchasing
+                ? "Locked while the return label is being generated."
+                : addressLocked
+                  ? "Locked because this contract is no longer eligible for return address changes."
+                  : "Admin override available until the label is minted."}
           </Typography>
         </Grid2>
         <Grid2 size={{ xs: 12, md: 5 }} sx={{ display: "flex", gap: 1, alignItems: "flex-start", justifyContent: { xs: "flex-start", md: "flex-end" } }}>
@@ -202,7 +214,7 @@ const ReturnLabelAdminCard = ({ contract }) => {
           {errorMsg && <Alert severity="error" sx={{ mb: 2 }}>{errorMsg}</Alert>}
           <Grid2 container spacing={2} sx={{ mt: 0 }}>
             {[
-              ["name", "Name / business", true],
+              ["name", "Name / business", false],
               ["street1", "Street address", true],
               ["street2", "Apt / suite", false],
               ["city", "City", true],
@@ -230,7 +242,13 @@ const ReturnLabelAdminCard = ({ contract }) => {
           <Button
             variant="contained"
             onClick={handleSave}
-            disabled={saving || !draft.street1 || !draft.city || !draft.state || !draft.zip}
+            disabled={
+              saving ||
+              !draft.street1?.trim() ||
+              !draft.city?.trim() ||
+              !draft.state?.trim() ||
+              !draft.zip?.trim()
+            }
             sx={{ bgcolor: "#FFD100", color: "#000", fontWeight: 700, "&:hover": { bgcolor: "#E6BC00" } }}
           >
             {saving ? "Saving…" : "Save address"}
@@ -339,7 +357,7 @@ const AdminContractDetailPage = () => {
         subtitle="Itemized revenue, restorer payouts, shipping/insurance margins, and fulfillment evidence"
       />
 
-      <ReturnLabelAdminCard contract={contract} />
+      <ReturnLabelAdminCard contract={contract} queryOrderRef={orderRef} />
 
       <Grid2 container spacing={3} sx={{ mt: 1 }}>
         {/* Left Column: Specs, Parties & Photo Evidence */}

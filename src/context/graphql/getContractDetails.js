@@ -101,7 +101,11 @@ export const CONTRACT_FULL_FIELDS = gql`
     completionPhotos
     payoutEligibleAt
     payoutStatus
+    inboundShipmentId
+    inboundTransactionId
     inboundLabelUrl
+    outboundShipmentId
+    outboundTransactionId
     outboundLabelUrl
     outboundLabelStatus
     outboundLabelError
