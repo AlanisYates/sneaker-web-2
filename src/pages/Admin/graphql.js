@@ -336,8 +336,8 @@ export const RESOLVE_DISPUTE_INCONCLUSIVE = gql`
 `;
 
 export const GET_ADMIN_CONTRACTS = gql`
-  query GetAdminContracts($status: String, $search: String, $limit: Int, $offset: Int) {
-    adminContracts(status: $status, search: $search, limit: $limit, offset: $offset) {
+  query GetAdminContracts($status: String, $search: String, $timeframe: String, $limit: Int, $offset: Int) {
+    adminContracts(status: $status, search: $search, timeframe: $timeframe, limit: $limit, offset: $offset) {
       total
       metrics {
         totalVolume

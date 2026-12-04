@@ -17,6 +17,8 @@ import {
   TextField,
   InputAdornment,
   Grid2,
+  ToggleButtonGroup,
+  ToggleButton,
 } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@apollo/client";
@@ -44,6 +46,7 @@ const AdminContractsPage = () => {
   const [selectedStatus, setSelectedStatus] = useState("ALL");
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [timeframe, setTimeframe] = useState("ALL");
 
   // Debounce search input (300ms); clear immediately when emptied.
   useEffect(() => {
@@ -59,6 +62,7 @@ const AdminContractsPage = () => {
     variables: {
       status: selectedStatus === "ALL" ? null : selectedStatus,
       search: debouncedSearch.trim() || null,
+      timeframe,
       limit: 100,
       offset: 0,
     },
@@ -106,12 +110,61 @@ const AdminContractsPage = () => {
     { label: "Canceled", value: "CANCELED" },
   ];
 
+  const timeframeOptions = [
+    { label: "All Time", value: "ALL" },
+    { label: "30 Days", value: "30D" },
+    { label: "This Month", value: "MTD" },
+    { label: "This Year", value: "YTD" },
+    { label: "12 Months", value: "1Y" },
+  ];
+
   return (
     <Box sx={{ p: "20px", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
       <Header
         title="Contracts Overview & P&L"
         subtitle="Lookup any contract, monitor profit & loss, and audit unit economics across the portfolio"
       />
+
+      <Box sx={{ mb: 2, display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
+        <Typography variant="body2" fontWeight={700} color="text.secondary">
+          Time Period
+        </Typography>
+        <ToggleButtonGroup
+          size="small"
+          exclusive
+          value={timeframe}
+          onChange={(_, value) => {
+            if (value) setTimeframe(value);
+          }}
+          aria-label="timeframe filter"
+          sx={{
+            flexWrap: "wrap",
+            gap: 0.5,
+            "& .MuiToggleButtonGroup-grouped": {
+              border: "1px solid",
+              borderColor: "divider",
+              borderRadius: "999px !important",
+              mx: 0.25,
+              px: 1.5,
+              py: 0.5,
+              textTransform: "none",
+              fontWeight: 700,
+            },
+            "& .MuiToggleButton-root.Mui-selected": {
+              bgcolor: "#FFD100",
+              color: "#000",
+              borderColor: "#FFD100",
+              "&:hover": { bgcolor: "#e6bd00" },
+            },
+          }}
+        >
+          {timeframeOptions.map((opt) => (
+            <ToggleButton key={opt.value} value={opt.value} aria-label={opt.label}>
+              {opt.label}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+      </Box>
 
       {/* Financial Portfolio Metrics */}
       <Grid2 container spacing={2} sx={{ mb: 3 }}>
@@ -230,11 +283,11 @@ const AdminContractsPage = () => {
               No Contracts Found
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 450, mx: "auto", mb: 2 }}>
-              {searchTerm || selectedStatus !== "ALL"
+              {searchTerm || selectedStatus !== "ALL" || timeframe !== "ALL"
                 ? "No contracts match your search and filter criteria."
                 : "No contracts have been created yet on the platform."}
             </Typography>
-            <Button variant="outlined" size="small" onClick={() => { setSearchTerm(""); setDebouncedSearch(""); setSelectedStatus("ALL"); refetch(); }}>
+            <Button variant="outlined" size="small" onClick={() => { setSearchTerm(""); setDebouncedSearch(""); setSelectedStatus("ALL"); setTimeframe("ALL"); refetch(); }}>
               Reset Filters
             </Button>
           </Box>
