@@ -103,6 +103,21 @@ export const CONTRACT_FULL_FIELDS = gql`
     payoutStatus
     inboundLabelUrl
     outboundLabelUrl
+    outboundLabelStatus
+    outboundLabelError
+    outboundLabelAttemptedAt
+    labelCostActual
+    returnShipTo {
+      name
+      street1
+      street2
+      city
+      state
+      zip
+      country
+      phone
+      email
+    }
     inboundTracking {
       carrier
       trackingNumber
