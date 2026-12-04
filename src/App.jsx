@@ -19,6 +19,9 @@ import DashboardRouter from "./routes/DashboardRouter";
 import MemberRoutes from "./routes/MemberRoutes";
 import UserRoutes from "./routes/UserRoutes";
 import MySociety from "./pages/Dashboard/Discover";
+import RoleAuthShell from "./components/RoleAuthShell";
+
+const darkTheme = getDarkTheme();
 
 function App() {
   const [theme, colorMode] = useMode();
@@ -32,12 +35,23 @@ function App() {
             <Routes>
               {/* Public Routes */}
               <Route path="/" element={
-                <ThemeProvider theme={getDarkTheme()}>
+                <ThemeProvider theme={darkTheme}>
                   <CssBaseline />
                   <HomePage />
                 </ThemeProvider>
               } />
-              <Route path="/login" element={<LoginPage />} />
+              <Route
+                element={
+                  <ThemeProvider theme={darkTheme}>
+                    <CssBaseline />
+                    <RoleAuthShell />
+                  </ThemeProvider>
+                }
+              >
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="member/signup" element={<SignupMember />} />
+                <Route path="user/signup" element={<SignUpUser />} />
+              </Route>
               <Route path="/login/sso-callback" element={<LoginSSOCallback />} />
               <Route path="/logout" element={<LogoutPage />} />
               <Route path="stripeOnboarding" element={<StripeSignupPage />} />
@@ -49,8 +63,6 @@ function App() {
                 path="/paymentFail/:contractId"
                 element={<PaymentStatus success={false} />}
               />
-              <Route path="member/signup" element={<SignupMember />} />
-              <Route path="user/signup" element={<SignUpUser />} />
               <Route path="user/signup/callback" element={<UserSignupCallback />} />
               <Route path="/mysociety" element={<MySociety />} />
 
