@@ -8,7 +8,9 @@ const DashboardRouter = () => {
 
   useEffect(() => {
     if (user) {
-      const role = user.publicMetadata?.role || user.unsafeMetadata?.role;
+      // Never trust client-writable unsafeMetadata for the "admin" role.
+      const unsafeRole = user.unsafeMetadata?.role;
+      const role = user.publicMetadata?.role ?? (unsafeRole === "admin" ? null : unsafeRole);
       if (role === "member") {
         navigate("/member/dashboard");
       } else if (role === "client") {

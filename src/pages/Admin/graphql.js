@@ -174,6 +174,24 @@ export const MEMBER_OUTSTANDING_DEBT = gql`
   }
 `;
 
+export const GET_MEMBER_LEDGER_ENTRIES = gql`
+  query MemberLedgerEntries($memberId: ID!) {
+    memberLedgerEntries(memberId: $memberId) {
+      id
+      memberId
+      contractId
+      orderRef
+      type
+      amountCents
+      settledCents
+      reason
+      createdBy
+      status
+      createdAt
+    }
+  }
+`;
+
 export const CHARGE_MEMBER_DEBT = gql`
   mutation ChargeMemberDebt(
     $memberId: ID!
@@ -249,6 +267,7 @@ export const GET_ADMIN_CONTRACTS = gql`
         orderRef
         status
         payoutStatus
+        proposedPrice
         price
         shippingFee
         insuranceFee

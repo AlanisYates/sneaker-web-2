@@ -13,10 +13,20 @@ import {
   CardContent,
   IconButton,
   Grid2,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  TextField,
 } from "@mui/material";
 import { useParams, useNavigate } from "react-router-dom";
-import { useQuery } from "@apollo/client";
-import { GET_ADMIN_DISPUTE_DETAIL } from "./graphql";
+import { useQuery, useMutation } from "@apollo/client";
+import {
+  GET_ADMIN_DISPUTE_DETAIL,
+  GET_MEMBER_LEDGER_ENTRIES,
+  MEMBER_OUTSTANDING_DEBT,
+  WRITE_OFF_MEMBER_DEBT,
+} from "./graphql";
 import ContractPnLCard from "./ContractPnLCard";
 import DisputeResolutionModal from "./DisputeResolutionModal";
 import EvidenceStrip from "../../components/EvidenceStrip";
@@ -48,6 +58,35 @@ const formatDateTime = (value) => {
   }
 };
 
+const toMillis = (value) => {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  const d = new Date(Number.isNaN(n) ? value : n);
+  const t = d.getTime();
+  return Number.isNaN(t) ? null : t;
+};
+
+// Pick the most recent DISPUTE_OPENED entry by date (ties -> later index wins).
+const findLatestDisputeOpened = (timeline) => {
+  let latest = null;
+  let latestTime = -Infinity;
+  (timeline || []).forEach((entry) => {
+    if (entry?.event !== "DISPUTE_OPENED") return;
+    const t = toMillis(entry.date) ?? -Infinity;
+    if (latest === null || t >= latestTime) {
+      latest = entry;
+      latestTime = t;
+    }
+  });
+  return latest;
+};
+
+const LEDGER_STATUS_COLOR = {
+  OUTSTANDING: "error",
+  SETTLED: "success",
+  WRITTEN_OFF: "default",
+};
+
 const AdminDisputeDetailPage = () => {
   const { orderRef } = useParams();
   const navigate = useNavigate();
@@ -55,10 +94,59 @@ const AdminDisputeDetailPage = () => {
   const [previewUrl, setPreviewUrl] = useState(null);
   const [decisionOpen, setDecisionOpen] = useState(false);
 
+  const [writeOffEntry, setWriteOffEntry] = useState(null);
+  const [writeOffReason, setWriteOffReason] = useState("");
+
   const { data, loading, error, refetch } = useQuery(GET_ADMIN_DISPUTE_DETAIL, {
     variables: { orderRef },
     fetchPolicy: "network-only",
   });
+
+  const memberId = data?.adminDisputeDetail?.contract?.member?.id;
+
+  const {
+    data: ledgerData,
+    loading: ledgerLoading,
+    error: ledgerError,
+    refetch: refetchLedger,
+  } = useQuery(GET_MEMBER_LEDGER_ENTRIES, {
+    variables: { memberId },
+    skip: !memberId,
+    fetchPolicy: "network-only",
+  });
+
+  const { data: debtData, refetch: refetchDebt } = useQuery(MEMBER_OUTSTANDING_DEBT, {
+    variables: { memberId },
+    skip: !memberId,
+    fetchPolicy: "network-only",
+  });
+
+  const [writeOffMemberDebt, { loading: writeOffLoading, error: writeOffError, reset: resetWriteOff }] =
+    useMutation(WRITE_OFF_MEMBER_DEBT);
+
+  const closeWriteOff = () => {
+    if (writeOffLoading) return;
+    setWriteOffEntry(null);
+    setWriteOffReason("");
+    resetWriteOff();
+  };
+
+  const handleWriteOff = async () => {
+    if (!writeOffEntry) return;
+    try {
+      await writeOffMemberDebt({
+        variables: {
+          entryId: writeOffEntry.id,
+          reason: writeOffReason.trim() || null,
+        },
+      });
+      setWriteOffEntry(null);
+      setWriteOffReason("");
+      await Promise.all([refetchLedger(), refetchDebt(), refetch()]);
+    } catch {
+      // Error surfaced via writeOffError in the dialog.
+    }
+  };
 
   if (loading) {
     return (
@@ -85,7 +173,9 @@ const AdminDisputeDetailPage = () => {
   const isTerminal = contract.status === "COMPLETED" || contract.status === "CANCELED";
   const isUnderReview = contract.status === "UNDER_MANUAL_REVIEW";
 
-  const disputeOpenedEvent = (contract.timeline || []).find((t) => t?.event === "DISPUTE_OPENED");
+  const disputeOpenedEvent = findLatestDisputeOpened(contract.timeline);
+  const ledgerEntries = ledgerData?.memberLedgerEntries || [];
+  const totalOutstandingDebt = debtData?.memberOutstandingDebt;
   const disputeOpenedAt = disputeOpenedEvent?.date;
   let flaggedAge = "";
   if (disputeOpenedAt) {
@@ -138,7 +228,7 @@ const AdminDisputeDetailPage = () => {
                 SERVICE
               </Typography>
               <Typography variant="h4" fontWeight={800} sx={{ mt: 0.5 }}>
-                {money(contract.price)}
+                {money(contract.price ?? contract.proposedPrice ?? 0)}
               </Typography>
               <Typography variant="caption" color="text.secondary">
                 agreed price
@@ -278,7 +368,7 @@ const AdminDisputeDetailPage = () => {
               </Grid2>
               <Grid2 size={{ xs: 6, sm: 4 }}>
                 <Typography variant="caption" color="text.secondary">Service Agreed</Typography>
-                <Typography variant="body2" fontWeight={700}>{money(contract.price)}</Typography>
+                <Typography variant="body2" fontWeight={700}>{money(contract.price ?? contract.proposedPrice ?? 0)}</Typography>
               </Grid2>
               <Grid2 size={{ xs: 6, sm: 4 }}>
                 <Typography variant="caption" color="text.secondary">Size / Year</Typography>
@@ -392,6 +482,11 @@ const AdminDisputeDetailPage = () => {
               <Alert severity="success" sx={{ fontWeight: 600 }}>
                 This contract has already been resolved ({contract.status}). No further actions required.
               </Alert>
+            ) : !isUnderReview ? (
+              <Alert severity="info" sx={{ fontWeight: 600 }}>
+                This dispute was dismissed or resumed to {contract.status}. No decision is currently
+                pending.
+              </Alert>
             ) : (
               <Button
                 variant="contained"
@@ -408,6 +503,106 @@ const AdminDisputeDetailPage = () => {
               >
                 Make Decision
               </Button>
+            )}
+          </Paper>
+
+          {/* Restorer Debt Ledger Card */}
+          <Paper variant="outlined" sx={{ p: 3, mb: 3, borderRadius: 2 }}>
+            <Typography variant="h6" fontWeight={700} sx={{ mb: 0.5 }}>
+              Restorer Debt Ledger
+            </Typography>
+            {!memberId ? (
+              <Typography variant="body2" color="text.secondary">
+                No restorer is attached to this contract.
+              </Typography>
+            ) : (
+              <>
+                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", mb: 2 }}>
+                  <Typography variant="body2" color="text.secondary">
+                    Total outstanding debt
+                  </Typography>
+                  <Typography
+                    variant="h6"
+                    fontWeight={800}
+                    color={Number(totalOutstandingDebt) > 0 ? "error.main" : "success.main"}
+                  >
+                    {money(totalOutstandingDebt)}
+                  </Typography>
+                </Box>
+
+                {ledgerLoading && !ledgerData ? (
+                  <Box sx={{ display: "flex", justifyContent: "center", py: 2 }}>
+                    <CircularProgress size={22} />
+                  </Box>
+                ) : ledgerError ? (
+                  <Alert severity="error">Failed to load ledger: {ledgerError.message}</Alert>
+                ) : ledgerEntries.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary">
+                    No ledger entries for this restorer.
+                  </Typography>
+                ) : (
+                  <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+                    {ledgerEntries.map((entry) => {
+                      const remainingCents = Math.max(
+                        0,
+                        (entry.amountCents || 0) - (entry.settledCents || 0)
+                      );
+                      return (
+                        <Paper key={entry.id} variant="outlined" sx={{ p: 1.5, borderRadius: 1.5 }}>
+                          <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1 }}>
+                            <Box sx={{ minWidth: 0 }}>
+                              <Typography variant="body2" fontWeight={700} noWrap>
+                                {entry.orderRef || "—"} · {String(entry.type || "").replace(/_/g, " ")}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary">
+                                {formatDateTime(entry.createdAt)}
+                              </Typography>
+                            </Box>
+                            <Chip
+                              size="small"
+                              label={String(entry.status || "").replace(/_/g, " ")}
+                              color={LEDGER_STATUS_COLOR[entry.status] || "default"}
+                              variant={entry.status === "OUTSTANDING" ? "filled" : "outlined"}
+                              sx={{ fontWeight: 700 }}
+                            />
+                          </Box>
+                          <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap", mt: 1 }}>
+                            <Typography variant="caption">
+                              Total: <strong>{money((entry.amountCents || 0) / 100)}</strong>
+                            </Typography>
+                            <Typography variant="caption">
+                              Settled: <strong>{money((entry.settledCents || 0) / 100)}</strong>
+                            </Typography>
+                            <Typography variant="caption">
+                              Remaining: <strong>{money(remainingCents / 100)}</strong>
+                            </Typography>
+                          </Box>
+                          {entry.reason && (
+                            <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
+                              {entry.reason}
+                            </Typography>
+                          )}
+                          {entry.status === "OUTSTANDING" && (
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              color="warning"
+                              onClick={() => {
+                                resetWriteOff();
+                                setWriteOffReason("");
+                                setWriteOffEntry(entry);
+                              }}
+                              sx={{ mt: 1, textTransform: "none", fontWeight: 700 }}
+                            >
+                              Write Off / Forgive
+                            </Button>
+                          )}
+                        </Paper>
+                      );
+                    })}
+                  </Box>
+                )}
+              </>
             )}
           </Paper>
 
@@ -488,9 +683,58 @@ const AdminDisputeDetailPage = () => {
           pnl={pnl}
           onSuccess={() => {
             refetch();
+            if (memberId) {
+              refetchLedger();
+              refetchDebt();
+            }
           }}
         />
       )}
+
+      {/* Write-off Dialog */}
+      <Dialog open={Boolean(writeOffEntry)} onClose={closeWriteOff} fullWidth maxWidth="xs">
+        <DialogTitle sx={{ fontWeight: 800 }}>Write Off / Forgive Debt</DialogTitle>
+        <DialogContent>
+          {writeOffEntry && (
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              Forgive the remaining{" "}
+              {money(
+                Math.max(0, (writeOffEntry.amountCents || 0) - (writeOffEntry.settledCents || 0)) / 100
+              )}{" "}
+              on {writeOffEntry.orderRef || "this entry"}. This will be recorded on the timeline.
+            </Typography>
+          )}
+          <TextField
+            label="Memo (optional)"
+            placeholder="e.g. First-offense goodwill waiver"
+            fullWidth
+            multiline
+            rows={2}
+            value={writeOffReason}
+            onChange={(e) => setWriteOffReason(e.target.value)}
+            disabled={writeOffLoading}
+          />
+          {writeOffError && (
+            <Alert severity="error" sx={{ mt: 2 }}>
+              {writeOffError.message}
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={closeWriteOff} disabled={writeOffLoading}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            color="warning"
+            onClick={handleWriteOff}
+            disabled={writeOffLoading}
+            startIcon={writeOffLoading ? <CircularProgress size={16} color="inherit" /> : null}
+          >
+            {writeOffLoading ? "Writing off…" : "Confirm Write-Off"}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* Image Zoom Preview */}
       <ImagePreviewDialog

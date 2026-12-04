@@ -116,7 +116,7 @@ const DisputeResolutionModal = ({
 
   // Allocation state
   const totalCaptured =
-    (contract?.price || 0) +
+    (contract?.price ?? contract?.proposedPrice ?? 0) +
     (contract?.shippingFee || 0) +
     (contract?.insuranceFee || 0) +
     (contract?.taxFee || 0);
@@ -124,7 +124,7 @@ const DisputeResolutionModal = ({
   const fullPayout = contract?.payoutAmount ?? pnl?.payoutAmount ?? 0;
   const sunkLabels = pnl?.actualLabelCost || contract?.shippingFee || 0;
   const estimatedStripeFee =
-    pnl?.estimatedStripeFee ?? Math.round(totalCaptured * 0.029 + 0.3);
+    pnl?.estimatedStripeFee ?? Math.round((totalCaptured * 0.029 + 0.3) * 100) / 100;
 
   const [refundDollars, setRefundDollars] = useState(totalCaptured.toFixed(2));
   const [payoutDollars, setPayoutDollars] = useState("0.00");
@@ -262,9 +262,12 @@ const DisputeResolutionModal = ({
 
   const handlePresetHalfHalf = () => {
     setErrorMsg(null);
-    const half = (totalCaptured / 2).toFixed(2);
-    setRefundDollars(half);
-    setPayoutDollars(half);
+    // Odd-cent safe split: customer gets the extra cent so refund + payout === captured.
+    const halfFloor = Math.floor(maxCents / 2);
+    const refundC = maxCents - halfFloor;
+    const payoutC = halfFloor;
+    setRefundDollars((refundC / 100).toFixed(2));
+    setPayoutDollars((payoutC / 100).toFixed(2));
     setLaborFeeInput("");
     setPreset("HALF_HALF");
   };
@@ -1293,6 +1296,14 @@ const DisputeResolutionModal = ({
                 />
               </Box>
 
+              {!dismissMode && banMember && shippingPayer === "member" && shippingChargeCents > 0 && (
+                <Alert severity="warning" sx={{ mb: 1.5 }}>
+                  Banning the restorer while charging them {money(shippingChargeCents / 100)} in
+                  shipping debt means future payouts will not be available to net this ledger debt
+                  automatically. The debt will remain outstanding until collected or written off.
+                </Alert>
+              )}
+
               <TextField
                 label="Internal Adjudication Reason / Memo"
                 multiline
@@ -1314,6 +1325,14 @@ const DisputeResolutionModal = ({
               before executing. This will trigger Stripe transfers/refunds and
               ledger updates.
             </Alert>
+
+            {!dismissMode && banMember && shippingPayer === "member" && shippingChargeCents > 0 && (
+              <Alert severity="warning">
+                Banning the restorer while charging them {money(shippingChargeCents / 100)} in
+                shipping debt means future payouts will not be available to net this ledger debt
+                automatically. The debt will remain outstanding until collected or written off.
+              </Alert>
+            )}
 
             {dismissMode ? (
               <Paper variant="outlined" sx={{ p: 2, borderRadius: 2, border: "1px solid #10B981" }}>

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Box,
   Typography,
@@ -33,23 +33,40 @@ import {
 } from "react-icons/fi";
 import { format } from "date-fns";
 
-const money = (val) => `$${Number(val || 0).toFixed(2)}`;
+const money = (val) => {
+  const num = Number(val || 0);
+  if (num < 0) return `-$${Math.abs(num).toFixed(2)}`;
+  return `$${num.toFixed(2)}`;
+};
 
 const AdminContractsPage = () => {
   const navigate = useNavigate();
   const [selectedStatus, setSelectedStatus] = useState("ALL");
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
 
-  const { data, loading, error, refetch } = useQuery(GET_ADMIN_CONTRACTS, {
+  // Debounce search input (300ms); clear immediately when emptied.
+  useEffect(() => {
+    if (!searchTerm) {
+      setDebouncedSearch("");
+      return undefined;
+    }
+    const handle = setTimeout(() => setDebouncedSearch(searchTerm), 300);
+    return () => clearTimeout(handle);
+  }, [searchTerm]);
+
+  const { data: currentData, previousData, loading, error, refetch } = useQuery(GET_ADMIN_CONTRACTS, {
     variables: {
       status: selectedStatus === "ALL" ? null : selectedStatus,
-      search: searchTerm.trim() || null,
+      search: debouncedSearch.trim() || null,
       limit: 100,
       offset: 0,
     },
     fetchPolicy: "network-only",
     pollInterval: 30000,
   });
+  // Keep showing prior results while a new search is in flight (avoids unmounting the search box).
+  const data = currentData ?? previousData;
 
   if (loading && !data) {
     return (
@@ -77,6 +94,9 @@ const AdminContractsPage = () => {
     inFlightCount: 0,
     disputeCount: 0,
   };
+  const netProfitValue = Number(metrics.totalNetProfit || 0);
+  const netProfitNegative = netProfitValue < 0;
+  const netProfitColor = netProfitNegative ? "#EF4444" : "#10B981";
 
   const statusFilters = [
     { label: "All Contracts", value: "ALL" },
@@ -126,12 +146,21 @@ const AdminContractsPage = () => {
         <Grid2 size={{ xs: 12, sm: 6, md: 3 }}>
           <Card variant="outlined" sx={{ borderRadius: 2 }}>
             <CardContent sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-              <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: "rgba(16, 185, 129, 0.15)", color: "#10B981" }}>
+              <Box
+                sx={{
+                  p: 1.5,
+                  borderRadius: 2,
+                  bgcolor: netProfitNegative ? "rgba(239, 68, 68, 0.15)" : "rgba(16, 185, 129, 0.15)",
+                  color: netProfitColor,
+                }}
+              >
                 <FiTrendingUp size={24} />
               </Box>
               <Box>
-                <Typography variant="h4" fontWeight={800} color="#10B981">
-                  +{money(metrics.totalNetProfit)}
+                <Typography variant="h4" fontWeight={800} color={netProfitColor}>
+                  {netProfitNegative
+                    ? `-$${Math.abs(netProfitValue).toFixed(2)}`
+                    : `+$${netProfitValue.toFixed(2)}`}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">Net Platform Profit</Typography>
               </Box>
@@ -205,7 +234,7 @@ const AdminContractsPage = () => {
                 ? "No contracts match your search and filter criteria."
                 : "No contracts have been created yet on the platform."}
             </Typography>
-            <Button variant="outlined" size="small" onClick={() => { setSearchTerm(""); setSelectedStatus("ALL"); refetch(); }}>
+            <Button variant="outlined" size="small" onClick={() => { setSearchTerm(""); setDebouncedSearch(""); setSelectedStatus("ALL"); refetch(); }}>
               Reset Filters
             </Button>
           </Box>
@@ -265,7 +294,7 @@ const AdminContractsPage = () => {
                         }}
                       />
                     </TableCell>
-                    <TableCell align="right">{money(pnl.grossCollected || contract.price)}</TableCell>
+                    <TableCell align="right">{money(pnl.grossCollected || (contract.price ?? contract.proposedPrice ?? 0))}</TableCell>
                     <TableCell align="right">{money(pnl.payoutAmount || contract.payoutAmount)}</TableCell>
                     <TableCell
                       align="right"

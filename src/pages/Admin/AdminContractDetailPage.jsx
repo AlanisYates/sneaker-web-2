@@ -203,7 +203,7 @@ const AdminContractDetailPage = () => {
               </Grid2>
               <Grid2 size={{ xs: 6, sm: 4 }}>
                 <Typography variant="caption" color="text.secondary">Service Agreed Price</Typography>
-                <Typography variant="body2" fontWeight={700}>{money(contract.price)}</Typography>
+                <Typography variant="body2" fontWeight={700}>{money(contract.price ?? contract.proposedPrice ?? 0)}</Typography>
               </Grid2>
               <Grid2 size={{ xs: 6, sm: 4 }}>
                 <Typography variant="caption" color="text.secondary">Size / Year</Typography>

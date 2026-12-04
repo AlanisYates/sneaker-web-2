@@ -63,6 +63,7 @@ const getEventDisplay = (eventType) => {
         CONTRACT_CANCELED: "Contract Canceled",
         DISPUTE_OPENED: "Dispute Opened",
         DISPUTE_RESOLVED: "Dispute Resolved",
+        DEBT_WRITTEN_OFF: "Member Debt Written Off",
         DISPUTE_DISMISSED: "Dispute Dismissed — No Action Needed",
         ADMIN_RULED_FOR_USER: "Admin Ruled for Customer",
         ADMIN_RULED_FOR_MEMBER: "Admin Ruled for Restorer",
