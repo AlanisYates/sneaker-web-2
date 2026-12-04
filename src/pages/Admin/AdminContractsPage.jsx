@@ -102,7 +102,7 @@ const AdminContractsPage = () => {
     { label: "All Contracts", value: "ALL" },
     { label: `Completed (${metrics.completedCount})`, value: "COMPLETED" },
     { label: `In-Flight (${metrics.inFlightCount})`, value: "IN_FLIGHT" },
-    { label: `Disputes (${metrics.disputeCount})`, value: "UNDER_MANUAL_REVIEW" },
+    { label: `Disputes (${metrics.disputeCount})`, value: "DISPUTES" },
     { label: "Canceled", value: "CANCELED" },
   ];
 
@@ -285,11 +285,15 @@ const AdminContractsPage = () => {
                             ? "rgba(16, 185, 129, 0.15)"
                             : contract.status === "UNDER_MANUAL_REVIEW"
                             ? "rgba(239, 68, 68, 0.15)"
+                            : contract.status === "AWAITING_RETURN_FOR_REFUND"
+                            ? "rgba(245, 158, 11, 0.15)"
                             : "rgba(59, 130, 246, 0.15)",
                           color: contract.status === "COMPLETED"
                             ? "#10B981"
                             : contract.status === "UNDER_MANUAL_REVIEW"
                             ? "#EF4444"
+                            : contract.status === "AWAITING_RETURN_FOR_REFUND"
+                            ? "#D97706"
                             : "#3B82F6",
                         }}
                       />

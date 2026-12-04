@@ -67,6 +67,7 @@ const STATUS_COLORS = {
   COMPLETED: "#22C55E",
   CANCELED: "#6B7280",
   UNDER_MANUAL_REVIEW: "#EF4444",
+  AWAITING_RETURN_FOR_REFUND: "#F59E0B",
   // legacy fallbacks
   PRICE_ACCEPTED: "#10B981",
   WAITING_SHIPMENT: "#8B5CF6",
@@ -86,6 +87,8 @@ const SECTION_LABELS = {
   backView: "Back View",
   inside: "Inside of Shoe",
   tongue: "Tongue",
+  sizeTag: "Size Tag",
+  boxLabel: "Box Label",
   box: "Box Condition",
   other: "Other Areas",
 };
