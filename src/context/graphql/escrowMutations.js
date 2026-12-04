@@ -51,3 +51,11 @@ export const UPLOAD_RETURN_PACKAGING_PHOTOS = gql`
     uploadReturnPackagingPhotos(contractId: $contractId, keys: $keys)
   }
 `;
+
+export {
+  CHANGE_ORDER_FIELDS,
+  PROPOSE_CHANGE_ORDER,
+  DECLINE_CHANGE_ORDER,
+  CANCEL_CHANGE_ORDER,
+} from "./changeOrderMutations";
+
