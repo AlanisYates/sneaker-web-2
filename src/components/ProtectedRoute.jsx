@@ -20,7 +20,9 @@ export const ProtectedRoute = ({
   }
 
   if (requireRole) {
-    const userRole = clerkUser?.publicMetadata?.role || clerkUser?.unsafeMetadata?.role;
+    // Never trust client-writable unsafeMetadata for the "admin" role.
+    const unsafeRole = clerkUser?.unsafeMetadata?.role;
+    const userRole = clerkUser?.publicMetadata?.role ?? (unsafeRole === "admin" ? null : unsafeRole);
     const allowedRoles = Array.isArray(requireRole) ? requireRole : [requireRole];
 
     if (!allowedRoles.includes(userRole)) {
