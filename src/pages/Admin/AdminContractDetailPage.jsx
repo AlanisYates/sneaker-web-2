@@ -138,13 +138,13 @@ const AdminContractDetailPage = () => {
             </Typography>
             <Grid2 container spacing={2}>
               <Grid2 size={{ xs: 12, sm: 6 }}>
-                <Box sx={{ p: 2, borderRadius: 2, bgcolor: "action.hover" }}>
+                <Box sx={{ p: 2, borderRadius: 2, bgcolor: "action.hover", height: "100%", boxSizing: "border-box", minWidth: 0 }}>
                   <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 1 }}>
-                    <Avatar sx={{ bgcolor: "#3B82F6", width: 36, height: 36 }}>
+                    <Avatar sx={{ bgcolor: "#3B82F6", width: 36, height: 36, flexShrink: 0 }}>
                       <FiUser size={18} />
                     </Avatar>
-                    <Box>
-                      <Typography variant="subtitle2" fontWeight={800}>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="subtitle2" fontWeight={800} sx={{ overflowWrap: "anywhere" }}>
                         {`${contract.client?.firstName || ""} ${contract.client?.lastName || ""}`.trim() || "Customer"}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
@@ -152,23 +152,23 @@ const AdminContractDetailPage = () => {
                       </Typography>
                     </Box>
                   </Box>
-                  <Typography variant="body2" sx={{ fontSize: "0.85rem" }}>
+                  <Typography variant="body2" sx={{ fontSize: "0.85rem", overflowWrap: "anywhere", wordBreak: "break-word" }}>
                     Email: <strong>{contract.client?.email || "—"}</strong>
                   </Typography>
-                  <Typography variant="body2" sx={{ fontSize: "0.85rem" }}>
+                  <Typography variant="body2" sx={{ fontSize: "0.85rem", overflowWrap: "anywhere" }}>
                     Phone: {contract.client?.phoneNumber || "—"}
                   </Typography>
                 </Box>
               </Grid2>
 
               <Grid2 size={{ xs: 12, sm: 6 }}>
-                <Box sx={{ p: 2, borderRadius: 2, bgcolor: "action.hover" }}>
+                <Box sx={{ p: 2, borderRadius: 2, bgcolor: "action.hover", height: "100%", boxSizing: "border-box", minWidth: 0 }}>
                   <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 1 }}>
-                    <Avatar sx={{ bgcolor: "#FFD100", color: "#000", width: 36, height: 36 }}>
+                    <Avatar sx={{ bgcolor: "#FFD100", color: "#000", width: 36, height: 36, flexShrink: 0 }}>
                       <FiTool size={18} />
                     </Avatar>
-                    <Box>
-                      <Typography variant="subtitle2" fontWeight={800}>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="subtitle2" fontWeight={800} sx={{ overflowWrap: "anywhere" }}>
                         {`${contract.member?.firstName || ""} ${contract.member?.lastName || ""}`.trim() || contract.member?.businessName || "Restorer"}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
@@ -176,10 +176,10 @@ const AdminContractDetailPage = () => {
                       </Typography>
                     </Box>
                   </Box>
-                  <Typography variant="body2" sx={{ fontSize: "0.85rem" }}>
+                  <Typography variant="body2" sx={{ fontSize: "0.85rem", overflowWrap: "anywhere", wordBreak: "break-word" }}>
                     Email: <strong>{contract.member?.email || "—"}</strong>
                   </Typography>
-                  <Typography variant="body2" sx={{ fontSize: "0.85rem" }}>
+                  <Typography variant="body2" sx={{ fontSize: "0.85rem", overflowWrap: "anywhere" }}>
                     Phone: {contract.member?.phoneNumber || "—"}
                   </Typography>
                 </Box>

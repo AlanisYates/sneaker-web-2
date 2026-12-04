@@ -24,8 +24,8 @@ const ContractPnLCard = ({ pnl }) => {
   const isProfitable = pnl.netPlatformProfit >= 0;
 
   return (
-    <Paper variant="outlined" sx={{ p: 3, mb: 3, borderRadius: 2 }}>
-      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 2 }}>
+    <Paper variant="outlined" sx={{ p: 3, mb: 3, borderRadius: 2, overflow: "hidden" }}>
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1, mb: 2 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
           <FiTrendingUp size={20} color="#FFD100" />
           <Typography variant="h6" fontWeight={700}>
@@ -48,7 +48,14 @@ const ContractPnLCard = ({ pnl }) => {
         Itemized financial breakdown showing captured inflows, vendor and restorer outflows, and platform take.
       </Typography>
 
-      <Table size="small">
+      <Box sx={{ width: "100%", overflowX: "auto" }}>
+      <Table
+        size="small"
+        sx={{
+          "& .MuiTableCell-root": { px: 1, py: 1 },
+          "& .MuiTableCell-alignRight": { whiteSpace: "nowrap" },
+        }}
+      >
         <TableHead>
           <TableRow>
             <TableCell sx={{ fontWeight: 700 }}>Line Item</TableCell>
@@ -135,6 +142,7 @@ const ContractPnLCard = ({ pnl }) => {
           </TableRow>
         </TableBody>
       </Table>
+      </Box>
     </Paper>
   );
 };
