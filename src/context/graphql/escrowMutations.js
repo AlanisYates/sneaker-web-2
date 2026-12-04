@@ -52,6 +52,12 @@ export const UPLOAD_RETURN_PACKAGING_PHOTOS = gql`
   }
 `;
 
+export const RETRY_OUTBOUND_LABEL = gql`
+  mutation RetryOutboundLabel($contractId: ID!) {
+    retryOutboundLabel(contractId: $contractId)
+  }
+`;
+
 export {
   CHANGE_ORDER_FIELDS,
   PROPOSE_CHANGE_ORDER,

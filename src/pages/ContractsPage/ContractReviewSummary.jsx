@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Box,
   Typography,
@@ -35,7 +35,7 @@ import CancelContractModal from "../../components/CancelContractModal";
 import EvidenceStrip from "../../components/EvidenceStrip";
 import UnboxingCheckpoint from "../../components/UnboxingCheckpoint";
 import PackagingPhotoCard from "../../components/PackagingPhotoCard";
-import { MARK_WORK_COMPLETE, MARK_RETURN_SHIPPED, PROPOSE_CHANGE_ORDER } from "../../context/graphql/escrowMutations";
+import { MARK_WORK_COMPLETE, MARK_RETURN_SHIPPED, PROPOSE_CHANGE_ORDER, RETRY_OUTBOUND_LABEL } from "../../context/graphql/escrowMutations";
 import ReportIssueEntry, { FreezeBanner, isFrozen } from "../../components/FlagIssue";
 import UnderReviewModal from "../../components/UnderReviewModal";
 import CompletedModal from "../../components/CompletedModal";
@@ -198,6 +198,7 @@ const WorkReturnActions = ({ contract }) => {
     : [];
   const [markComplete, { loading: completing }] = useMutation(MARK_WORK_COMPLETE, { refetchQueries: refetch });
   const [markShipped, { loading: shipping }] = useMutation(MARK_RETURN_SHIPPED, { refetchQueries: refetch });
+  const [retryLabel, { loading: retryingLabel }] = useMutation(RETRY_OUTBOUND_LABEL, { refetchQueries: refetch });
 
   if (!contract || isFrozen(contract)) return null;
 
@@ -250,6 +251,18 @@ const WorkReturnActions = ({ contract }) => {
           Print the return label, snap the packed box, then mark it shipped — batch as many as you like before drop-off.
         </Typography>
         {errorMsg && <Alert severity="error" sx={{ mb: 2, borderRadius: 2 }}>{errorMsg}</Alert>}
+        {!contract.outboundLabelUrl && (
+          <Alert
+            severity={contract.outboundLabelStatus === "FAILED" ? "error" : "info"}
+            sx={{ mb: 2, borderRadius: 2 }}
+          >
+            {contract.outboundLabelStatus === "FAILED"
+              ? contract.outboundLabelError || "The return label could not be generated. Retry below."
+              : contract.outboundLabelStatus === "PURCHASING"
+                ? "Generating the return label…"
+                : "The return label has not been generated yet."}
+          </Alert>
+        )}
         <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
           <Button
             variant="outlined"
@@ -259,9 +272,20 @@ const WorkReturnActions = ({ contract }) => {
           >
             Print return label
           </Button>
+          {!contract.outboundLabelUrl && (
+            <Button
+              variant="outlined"
+              disabled={retryingLabel || contract.outboundLabelStatus === "PURCHASING"}
+              onClick={() => run(retryLabel)}
+              startIcon={retryingLabel || contract.outboundLabelStatus === "PURCHASING" ? <CircularProgress size={14} /> : null}
+              sx={{ flex: 1, textTransform: "none", fontWeight: 700 }}
+            >
+              {contract.outboundLabelStatus === "FAILED" ? "Retry return label" : "Generate return label"}
+            </Button>
+          )}
           <Button
             variant="contained"
-            disabled={shipping}
+            disabled={shipping || !contract.outboundLabelUrl}
             onClick={() => run(markShipped)}
             sx={{ flex: 1, bgcolor: "#FFD100", color: "#000", fontWeight: 700, textTransform: "none", "&:hover": { bgcolor: "#E6BC00" } }}
           >
@@ -399,7 +423,7 @@ const ContractReviewSummary = () => {
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [proposeModalOpen, setProposeModalOpen] = useState(false);
 
-  const { loading, error, data, refetch } = useQuery(GET_CONTRACT_BY_ORDER_REF, {
+  const { loading, error, data, refetch, startPolling, stopPolling } = useQuery(GET_CONTRACT_BY_ORDER_REF, {
     variables: { orderRef },
     fetchPolicy: "cache-and-network",
   });
@@ -438,11 +462,26 @@ const ContractReviewSummary = () => {
   };
 
   const frozen = isFrozen(contract);
-  const labelLive = !!contract?.outboundLabelUrl && contract.status !== "CANCELED" && !frozen;
-  const needsLabelPoll = contract && !contract.outboundLabelUrl && [
-    "AWAITING_SHIPMENT", "IN_TRANSIT_TO_RESTORER", "IN_RESTORATION",
-    "PENDING_FINAL_APPROVAL", "COMPLETED", "IN_TRANSIT_TO_USER"
-  ].includes(contract.status);
+  const canPrintFrozenReturn = contract?.status === "AWAITING_RETURN_FOR_REFUND";
+  const labelLive =
+    !!contract?.outboundLabelUrl &&
+    contract.status !== "CANCELED" &&
+    (!frozen || canPrintFrozenReturn);
+  const needsLabelPoll =
+    !!contract &&
+    !contract.outboundLabelUrl &&
+    ["READY_FOR_RETURN", "RETURN_SHIPPED", "DELIVERED_TO_USER", "AWAITING_RETURN_FOR_REFUND"].includes(
+      contract.status
+    ) &&
+    contract.outboundLabelStatus === "PURCHASING";
+
+  useEffect(() => {
+    if (needsLabelPoll) {
+      startPolling(5000);
+    } else {
+      stopPolling();
+    }
+  }, [needsLabelPoll, startPolling, stopPolling]);
 
   if (loading) {
     return (
@@ -717,15 +756,22 @@ const ContractReviewSummary = () => {
           >
             {contract.status === "CANCELED"
               ? "Contract Canceled"
-              : frozen
+              : frozen && !canPrintFrozenReturn
               ? "Paused During Review"
               : contract.outboundLabelUrl 
               ? "Print Return Label" 
-              : (needsLabelPoll ? "Processing Label..." : "Label Unavailable")}
+              : contract.outboundLabelStatus === "FAILED"
+                ? "Return Label Delayed"
+                : (needsLabelPoll ? "Processing Label..." : "Label Unavailable")}
           </Button>
           {contract.status !== "CANCELED" && !contract.outboundLabelUrl && needsLabelPoll && (
             <Typography variant="caption" color="text.secondary" sx={{ display: "block", textAlign: "center", mt: 1 }}>
               Usually takes under a minute. This page will automatically refresh.
+            </Typography>
+          )}
+          {contract.status !== "CANCELED" && !contract.outboundLabelUrl && contract.outboundLabelStatus === "FAILED" && (
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block", textAlign: "center", mt: 1 }}>
+              Label generation failed. Use the retry button in the Ready for Return card above.
             </Typography>
           )}
         </Box>

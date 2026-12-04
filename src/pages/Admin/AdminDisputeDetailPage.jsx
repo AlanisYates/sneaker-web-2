@@ -703,9 +703,15 @@ const AdminDisputeDetailPage = () => {
                   </Typography>
                 </Alert>
               ) : (
-                <Alert severity="info" sx={{ mb: 2 }}>
-                  Return shipment is still in transit. Funds remain frozen in escrow until outbound
-                  return tracking confirms delivery.
+                <Alert
+                  severity={contract.outboundLabelStatus === "FAILED" ? "error" : "info"}
+                  sx={{ mb: 2 }}
+                >
+                  {contract.outboundLabelStatus === "FAILED"
+                    ? "The return label failed to generate. Retry it from the contract detail page before the restorer can ship."
+                    : !contract.outboundLabelUrl
+                      ? "The return label has not been generated yet. Funds remain frozen in escrow until it ships and delivery is confirmed."
+                      : "Return shipment is still in transit. Funds remain frozen in escrow until outbound return tracking confirms delivery."}
                 </Alert>
               )}
 
